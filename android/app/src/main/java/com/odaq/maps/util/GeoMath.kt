@@ -1,8 +1,10 @@
 package com.odaq.maps.util
 
 import com.odaq.maps.data.model.AppLanguage
+import com.odaq.maps.data.model.DistanceUnit
 import com.odaq.maps.data.model.GeoPoint
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import kotlin.math.PI
@@ -15,6 +17,8 @@ import kotlin.math.sqrt
 
 object GeoMath {
     private const val EARTH_RADIUS_M = 6371000.0
+    private const val METERS_PER_MILE = 1609.344
+    private const val FEET_PER_METER = 3.28084
 
     fun distanceMeters(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
         val dLat = Math.toRadians(lat2 - lat1)
@@ -145,14 +149,42 @@ object GeoMath {
         return GeoPoint(lat, lon)
     }
 
-    fun formatDistance(meters: Double, lang: AppLanguage): String {
+    fun formatDistance(
+        meters: Double,
+        lang: AppLanguage,
+        unit: DistanceUnit = DistanceUnit.KM
+    ): String {
+        val locale = if (lang == AppLanguage.TURKISH) Locale("tr", "TR") else Locale.US
+        if (unit == DistanceUnit.MILES) {
+            val miles = meters / METERS_PER_MILE
+            return when {
+                miles < 0.15 -> {
+                    val feet = ((meters * FEET_PER_METER) / 25.0).roundToInt() * 25
+                    "${feet.coerceAtLeast(25)} ft"
+                }
+                miles < 10.0 -> String.format(locale, "%.1f mi", miles)
+                else -> "${miles.roundToInt()} mi"
+            }
+        }
         return when {
             meters < 1000.0 -> {
                 val rounded = if (meters < 100) (meters / 5).roundToInt() * 5 else (meters / 10).roundToInt() * 10
                 "${rounded.coerceAtLeast(5)} m"
             }
-            meters < 10_000.0 -> String.format(Locale.US, "%.1f km", meters / 1000.0)
+            meters < 10_000.0 -> String.format(locale, "%.1f km", meters / 1000.0)
             else -> "${(meters / 1000.0).roundToInt()} km"
+        }
+    }
+
+    fun formatSpeedValue(kmh: Int, unit: DistanceUnit): Int {
+        return if (unit == DistanceUnit.MILES) (kmh / 1.609344).roundToInt() else kmh
+    }
+
+    fun speedUnitLabel(lang: AppLanguage, unit: DistanceUnit): String {
+        return when {
+            unit == DistanceUnit.MILES -> "mph"
+            lang == AppLanguage.TURKISH -> "km/sa"
+            else -> "km/h"
         }
     }
 
@@ -188,6 +220,74 @@ object GeoMath {
         var diff = (b - a + 540.0) % 360.0 - 180.0
         if (diff < -180.0) diff += 360.0
         return diff
+    }
+
+    /**
+     * Parses genuine OpenStreetMap `opening_hours` strings (e.g., "24/7", "09:00-22:00",
+     * "Mo-Fr 08:30-18:00; Sa 09:00-14:00") and returns true (open), false (closed),
+     * or null when ambiguous/unparseable. NEVER fabricates open/closed status.
+     */
+    fun parseOsmOpeningHoursStatus(raw: String?, nowMillis: Long = System.currentTimeMillis()): Boolean? {
+        val trimmed = raw?.trim() ?: return null
+        if (trimmed.isEmpty()) return null
+        if (trimmed.equals("24/7", ignoreCase = true)) return true
+
+        val cal = Calendar.getInstance().apply { timeInMillis = nowMillis }
+        val dayIdx = when (cal.get(Calendar.DAY_OF_WEEK)) {
+            Calendar.MONDAY -> 0
+            Calendar.TUESDAY -> 1
+            Calendar.WEDNESDAY -> 2
+            Calendar.THURSDAY -> 3
+            Calendar.FRIDAY -> 4
+            Calendar.SATURDAY -> 5
+            else -> 6
+        }
+        val nowMin = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+        val dayOrder = mapOf("mo" to 0, "tu" to 1, "we" to 2, "th" to 3, "fr" to 4, "sa" to 5, "su" to 6)
+
+        val rules = trimmed.split(";").map { it.trim() }.filter { it.isNotEmpty() }
+        var matchedRule = false
+        var isOpen = false
+
+        val timeRegex = Regex("""(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})""")
+        val dayRangeRegex = Regex("""^(mo|tu|we|th|fr|sa|su)(?:\s*-\s*(mo|tu|we|th|fr|sa|su))?\s+""", RegexOption.IGNORE_CASE)
+
+        for (rule in rules) {
+            val lower = rule.lowercase(Locale.US)
+            val dayMatch = dayRangeRegex.find(lower)
+            val appliesToday = if (dayMatch != null) {
+                val startDay = dayOrder[dayMatch.groupValues[1]] ?: continue
+                val endDay = dayOrder[dayMatch.groupValues[2].ifEmpty { dayMatch.groupValues[1] }] ?: startDay
+                if (startDay <= endDay) dayIdx in startDay..endDay else (dayIdx >= startDay || dayIdx <= endDay)
+            } else {
+                // Bare time range like "08:00-22:00" applies daily
+                timeRegex.containsMatchIn(lower)
+            }
+            if (!appliesToday) continue
+            matchedRule = true
+            isOpen = false
+            if (lower.contains("off") || lower.contains("closed")) {
+                continue
+            }
+            val matches = timeRegex.findAll(lower).toList()
+            if (matches.isEmpty()) return null
+            for (m in matches) {
+                val sh = m.groupValues[1].toIntOrNull() ?: continue
+                val sm = m.groupValues[2].toIntOrNull() ?: continue
+                val eh = m.groupValues[3].toIntOrNull() ?: continue
+                val em = m.groupValues[4].toIntOrNull() ?: continue
+                val startMin = sh * 60 + sm
+                val endMin = eh * 60 + em
+                val openInSpan = if (endMin >= startMin) {
+                    nowMin in startMin until endMin
+                } else {
+                    // Overnight window e.g. 18:00-02:00
+                    nowMin >= startMin || nowMin < endMin
+                }
+                if (openInSpan) isOpen = true
+            }
+        }
+        return if (matchedRule) isOpen else null
     }
 
     /**

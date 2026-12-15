@@ -237,15 +237,15 @@ export function createDefaultState() {
       maintenanceMessageEn: "ODAQ MAPS is undergoing maintenance. Offline maps and basic GPS remain available."
     },
     release: {
-      versionCode: 10100,
-      versionName: "1.1.0",
-      apkUrl: "https://github.com/DesignEmin/odaq-maps/releases/download/v1.1.0/ODAQ-Maps-v1.1.0-release.apk",
-      sizeLabel: "49.5 MB",
-      sha256: "c29419966af16418affa678d38ee7638caa68a048a118f3ef6fcd9273aa4fffa",
+      versionCode: 20000,
+      versionName: "2.0.0",
+      apkUrl: "https://github.com/DesignEmin/odaq-maps/releases/download/v2.0.0/ODAQ-Maps-v2.0.0-release.apk",
+      sizeLabel: "50.4 MB",
+      sha256: "84fbe014630ab7855cf0e06eae74a8be8ca95c1394e9d447af20b7d657c9efa3",
       releaseDate: today,
       minAndroidSdk: 26,
-      releaseNotesTr: "v1.1.0: TomTom Orbis Maps sunucu proxy entegrasyonu (sıfır kullanıcı yapılandırması), canlı trafik, akıllı kota koruması ve ODAQ ADMIN merkezi yönetim.",
-      releaseNotesEn: "v1.1.0: Server-side TomTom Orbis Maps proxy integration (zero user setup), live traffic, smart free-quota guard, and ODAQ ADMIN control panel."
+      releaseNotesTr: "v2.0.0 Premium UI/UX 2.0: Yeni ODAQ MAPS simgesi, Liquid Glass + AMOLED tema, 3 kademeli ana panel, yeni ODAQ harita stili, yenilenmiş navigasyon ekranı ve sunucu taraflı TomTom canlı trafik.",
+      releaseNotesEn: "v2.0.0 Premium UI/UX 2.0: New ODAQ MAPS icon, Liquid Glass + AMOLED theme, 3-level home sheet, redesigned ODAQ map style, new navigation HUD, and server-side TomTom live traffic."
     },
     stats: {
       totalDownloads: 0,
@@ -462,7 +462,7 @@ async function fetchTomTomWithFallback(urls, apiKey, acceptBinary = false) {
         headers: {
           "TomTom-Api-Key": apiKey,
           "Accept": acceptBinary ? "image/png,*/*" : "application/json",
-          "User-Agent": "ODAQMaps-Proxy/1.1.0"
+          "User-Agent": "ODAQMaps-Proxy/2.0.0"
         }
       });
       if (res.ok) {
@@ -527,7 +527,7 @@ export async function handleOdaqRequest(request, env, storage) {
     // =========================================================================
 
     if (path === "/v1/health" && request.method === "GET") {
-      return jsonResp({ status: "ok", service: "ODAQ MAPS API Proxy", version: "1.1.0", time: new Date().toISOString() }, 200, cors);
+      return jsonResp({ status: "ok", service: "ODAQ MAPS API Proxy", version: "2.0.0", time: new Date().toISOString() }, 200, cors);
     }
 
     if (path === "/v1/config" && request.method === "GET") {
@@ -570,7 +570,7 @@ export async function handleOdaqRequest(request, env, storage) {
     }
 
     if (path === "/v1/download" && request.method === "GET") {
-      const ver = state.release.versionName || "1.1.0";
+      const ver = state.release.versionName || "2.0.0";
       state.stats.totalDownloads++;
       state.stats.downloadsByVersion[ver] = (state.stats.downloadsByVersion[ver] || 0) + 1;
       await storage.save(state);

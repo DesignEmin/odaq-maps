@@ -16,8 +16,10 @@ import com.odaq.maps.data.local.SavedPlaceEntity
 import com.odaq.maps.data.local.TripStatEntity
 import com.odaq.maps.data.model.AppLanguage
 import com.odaq.maps.data.model.AppUpdateInfo
+import com.odaq.maps.data.model.DistanceUnit
 import com.odaq.maps.data.model.GeoPoint
 import com.odaq.maps.data.model.MapLayerType
+import com.odaq.maps.data.model.MapOrientationMode
 import com.odaq.maps.data.model.MapThemeMode
 import com.odaq.maps.data.model.NavigationRoute
 import com.odaq.maps.data.model.OfflineRegionSpec
@@ -76,6 +78,8 @@ data class ActiveNavState(
         get() = route.maneuvers.getOrNull(currentManeuverIndex)
     val nextManeuver: RouteManeuver?
         get() = route.maneuvers.getOrNull(currentManeuverIndex + 1)
+    val afterNextManeuver: RouteManeuver?
+        get() = route.maneuvers.getOrNull(currentManeuverIndex + 2)
 }
 
 data class CameraCommand(
@@ -91,9 +95,12 @@ data class OdaqUiState(
     val language: AppLanguage = AppLanguage.TURKISH,
     val themeMode: MapThemeMode = MapThemeMode.AUTO,
     val mapLayer: MapLayerType = MapLayerType.VECTOR_3D,
+    val distanceUnit: DistanceUnit = DistanceUnit.KM,
+    val mapOrientation: MapOrientationMode = MapOrientationMode.NORTH_UP,
     val sheetMode: MainSheetMode = MainSheetMode.EXPLORE,
     val isOnline: Boolean = true,
     val hasLocationPermission: Boolean = false,
+    val showLocationRationale: Boolean = false,
     val gpsFix: GpsFix? = null,
     val gpsSignalLost: Boolean = false,
     val searchQuery: String = "",
@@ -135,6 +142,7 @@ class OdaqViewModel(application: Application) : AndroidViewModel(application) {
             language = prefs.language,
             themeMode = prefs.themeMode,
             mapLayer = prefs.mapLayer,
+            distanceUnit = prefs.distanceUnit,
             trafficOverlayEnabled = prefs.trafficOverlayEnabled,
             voiceEnabled = prefs.voiceGuidanceEnabled,
             speedAlertsEnabled = prefs.speedAlertEnabled,
@@ -235,9 +243,29 @@ class OdaqViewModel(application: Application) : AndroidViewModel(application) {
         return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
     }
 
+    fun onLocationPermissionMissing() {
+        _uiState.update {
+            it.copy(
+                hasLocationPermission = false,
+                showLocationRationale = !prefs.hasDismissedLocationRationale
+            )
+        }
+    }
+
+    fun dismissLocationRationale() {
+        prefs.hasDismissedLocationRationale = true
+        _uiState.update { it.copy(showLocationRationale = false) }
+    }
+
     fun onLocationPermissionResult(granted: Boolean) {
-        _uiState.update { it.copy(hasLocationPermission = granted) }
+        _uiState.update {
+            it.copy(
+                hasLocationPermission = granted,
+                showLocationRationale = if (granted) false else it.showLocationRationale
+            )
+        }
         if (granted) {
+            prefs.hasDismissedLocationRationale = true
             app.locationTracker.start(
                 batterySaver = _uiState.value.batterySaverEnabled,
                 highFrequencyNav = _uiState.value.activeNav != null
@@ -278,10 +306,15 @@ class OdaqViewModel(application: Application) : AndroidViewModel(application) {
     fun recenterOnUser() {
         val fix = _uiState.value.gpsFix
         if (fix != null) {
-            val tilt = if (_uiState.value.mapLayer == MapLayerType.VECTOR_3D) 48.0 else 0.0
+            val tilt = if (_uiState.value.mapLayer == MapLayerType.VECTOR_3D) {
+                if (_uiState.value.activeNav != null) 55.0 else 44.0
+            } else 0.0
+            val bearing = if (_uiState.value.mapOrientation == MapOrientationMode.HEADING_UP || _uiState.value.activeNav != null) {
+                fix.bearing.toDouble()
+            } else 0.0
             _uiState.update {
                 it.copy(
-                    cameraCommand = CameraCommand(fix.lat, fix.lon, zoom = 16.2, tilt = tilt, bearing = fix.bearing.toDouble()),
+                    cameraCommand = CameraCommand(fix.lat, fix.lon, zoom = if (it.activeNav != null) 17.2 else 16.2, tilt = tilt, bearing = bearing),
                     activeNav = it.activeNav?.copy(followCamera = true)
                 )
             }
@@ -290,6 +323,93 @@ class OdaqViewModel(application: Application) : AndroidViewModel(application) {
                 if (_uiState.value.language == AppLanguage.TURKISH)
                     "GPS konumu bekleniyor…" else "Waiting for GPS fix…"
             )
+        }
+    }
+
+    fun toggleMapOrientation() {
+        val next = if (_uiState.value.mapOrientation == MapOrientationMode.NORTH_UP) {
+            MapOrientationMode.HEADING_UP
+        } else {
+            MapOrientationMode.NORTH_UP
+        }
+        val fix = _uiState.value.gpsFix
+        val targetLat = fix?.lat ?: lastMapCenter.lat
+        val targetLon = fix?.lon ?: lastMapCenter.lon
+        val bearing = if (next == MapOrientationMode.HEADING_UP) (fix?.bearing?.toDouble() ?: 0.0) else 0.0
+        val tilt = if (_uiState.value.mapLayer == MapLayerType.VECTOR_3D) {
+            if (_uiState.value.activeNav != null) 55.0 else 42.0
+        } else 0.0
+        _uiState.update {
+            it.copy(
+                mapOrientation = next,
+                cameraCommand = CameraCommand(
+                    lat = targetLat,
+                    lon = targetLon,
+                    zoom = if (it.activeNav != null) 17.0 else 15.6,
+                    tilt = tilt,
+                    bearing = bearing
+                )
+            )
+        }
+    }
+
+    fun toggle2d3d() {
+        val next = if (_uiState.value.mapLayer == MapLayerType.VECTOR_3D) {
+            MapLayerType.VECTOR_2D
+        } else {
+            MapLayerType.VECTOR_3D
+        }
+        prefs.mapLayer = next
+        val fix = _uiState.value.gpsFix
+        val targetLat = fix?.lat ?: lastMapCenter.lat
+        val targetLon = fix?.lon ?: lastMapCenter.lon
+        _uiState.update {
+            it.copy(
+                mapLayer = next,
+                cameraCommand = CameraCommand(
+                    lat = targetLat,
+                    lon = targetLon,
+                    zoom = if (it.activeNav != null) 17.0 else 15.6,
+                    tilt = if (next == MapLayerType.VECTOR_3D) (if (it.activeNav != null) 55.0 else 44.0) else 0.0,
+                    bearing = if (it.activeNav != null) (fix?.bearing?.toDouble() ?: 0.0) else 0.0
+                )
+            )
+        }
+    }
+
+    fun showRouteOverview() {
+        val route = _uiState.value.activeNav?.route ?: _uiState.value.selectedRoute ?: return
+        if (route.geometry.isEmpty()) return
+        val mid = route.geometry[route.geometry.size / 2]
+        _uiState.update {
+            it.copy(
+                activeNav = it.activeNav?.copy(followCamera = false),
+                cameraCommand = CameraCommand(mid.lat, mid.lon, zoom = 12.6, tilt = 0.0, bearing = 0.0)
+            )
+        }
+    }
+
+    fun searchAlongRoute(category: PoiCategory) {
+        val nav = _uiState.value.activeNav ?: return
+        val center = _uiState.value.gpsFix?.let { GeoPoint(it.lat, it.lon) }
+            ?: nav.route.geometry.getOrNull(nav.route.geometry.size / 3)
+            ?: lastMapCenter
+        searchJob?.cancel()
+        searchJob = viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    activeCategory = category,
+                    isSearching = true,
+                    sheetMode = MainSheetMode.SEARCH,
+                    searchQuery = if (it.language == AppLanguage.TURKISH) category.trLabel else category.enLabel
+                )
+            }
+            val results = app.searchRepository.searchNearbyCategory(
+                category = category,
+                center = center,
+                isOnline = _uiState.value.isOnline
+            )
+            _uiState.update { it.copy(isSearching = false, searchResults = results) }
         }
     }
 
@@ -419,6 +539,23 @@ class OdaqViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.value.selectedPlace?.let { dest ->
             calculateRouteTo(dest)
         }
+    }
+
+    fun removeIntermediateStop(index: Int) {
+        val current = _uiState.value.intermediateStops
+        if (index !in current.indices) return
+        _uiState.update { it.copy(intermediateStops = current.filterIndexed { i, _ -> i != index }) }
+        _uiState.value.selectedPlace?.let { dest -> calculateRouteTo(dest) }
+    }
+
+    fun moveIntermediateStop(index: Int, delta: Int) {
+        val current = _uiState.value.intermediateStops.toMutableList()
+        val target = index + delta
+        if (index !in current.indices || target !in current.indices) return
+        val item = current.removeAt(index)
+        current.add(target, item)
+        _uiState.update { it.copy(intermediateStops = current) }
+        _uiState.value.selectedPlace?.let { dest -> calculateRouteTo(dest) }
     }
 
     fun calculateRouteTo(destination: PlaceResult, customOrigin: PlaceResult? = null) {
@@ -976,6 +1113,11 @@ class OdaqViewModel(application: Application) : AndroidViewModel(application) {
     fun setMapLayer(layer: MapLayerType) {
         prefs.mapLayer = layer
         _uiState.update { it.copy(mapLayer = layer) }
+    }
+
+    fun setDistanceUnit(unit: DistanceUnit) {
+        prefs.distanceUnit = unit
+        _uiState.update { it.copy(distanceUnit = unit) }
     }
 
     fun setTrafficOverlayEnabled(enabled: Boolean) {

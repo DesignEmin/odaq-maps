@@ -1,12 +1,12 @@
 {
-  "versionCode": 10100,
-  "versionName": "1.1.0",
-  "apkUrl": "https://github.com/DesignEmin/odaq-maps/releases/download/v1.1.0/ODAQ-Maps-v1.1.0-release.apk",
-  "sizeBytes": 51913526,
-  "sizeLabel": "49.5 MB",
-  "sha256": "c29419966af16418affa678d38ee7638caa68a048a118f3ef6fcd9273aa4fffa",
+  "versionCode": 20000,
+  "versionName": "2.0.0",
+  "apkUrl": "https://github.com/DesignEmin/odaq-maps/releases/download/v2.0.0/ODAQ-Maps-v2.0.0-release.apk",
+  "sizeBytes": 52835654,
+  "sizeLabel": "50.4 MB",
+  "sha256": "84fbe014630ab7855cf0e06eae74a8be8ca95c1394e9d447af20b7d657c9efa3",
   "releaseDate": "2026-12-15",
   "minAndroidSdk": 26,
-  "releaseNotesTr": "v1.1.0: Sunucu taraflı güvenli TomTom Orbis Maps proxy entegrasyonu (sıfır kullanıcı yapılandırması), canlı trafik ve trafiğe göre en hızlı rota, 5 katmanlı Türkiye işletme/adres araması, klavye üstü sabitlenen arama paneli ve tam ekran çentik uyumu.",
-  "releaseNotesEn": "v1.1.0: Server-side TomTom Orbis Maps proxy integration (zero user configuration), live traffic and traffic-aware routing, 5-layer Türkiye address/business search, keyboard-safe top search overlay, and full-screen cutout support."
+  "releaseNotesTr": "v2.0.0 Premium UI/UX 2.0: Onaylanmış yeni ODAQ MAPS simgesi (adaptive + Samsung One UI monokrom tema), Liquid Glass tasarım sistemi, Otomatik/Gündüz/Gece/AMOLED temaları, 3 kademeli sürüklenebilir ana panel, \"Nereye gidiyoruz?\" araması, yeniden çizilmiş ODAQ harita stili ve 3B binalar, kompakt kontrol grubu, yeni navigasyon ekranı (şerit kapsülü, hız limiti, mat kobalt rota), kilit ekranı bildirimi ve km/mil desteği.",
+  "releaseNotesEn": "v2.0.0 Premium UI/UX 2.0: Approved new ODAQ MAPS icon (adaptive + Samsung One UI monochrome themed), Liquid Glass design system, Auto/Light/Dark/AMOLED themes, 3-level draggable home sheet, \"Where to?\" search, redesigned ODAQ map style with 3D buildings, compact control group, new navigation screen (lane capsule, speed limit, matte cobalt route), lock-screen notification, and km/mile support."
 }

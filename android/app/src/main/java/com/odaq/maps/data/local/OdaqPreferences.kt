@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.odaq.maps.BuildConfig
 import com.odaq.maps.data.model.AppLanguage
+import com.odaq.maps.data.model.DistanceUnit
 import com.odaq.maps.data.model.MapLayerType
 import com.odaq.maps.data.model.MapThemeMode
 import java.util.UUID
@@ -41,6 +42,16 @@ class OdaqPreferences(context: Context) {
             MapLayerType.valueOf(prefs.getString("map_layer", MapLayerType.VECTOR_3D.name)!!)
         }.getOrDefault(MapLayerType.VECTOR_3D)
         set(value) = prefs.edit().putString("map_layer", value.name).apply()
+
+    var distanceUnit: DistanceUnit
+        get() = runCatching {
+            DistanceUnit.valueOf(prefs.getString("distance_unit", DistanceUnit.KM.name)!!)
+        }.getOrDefault(DistanceUnit.KM)
+        set(value) = prefs.edit().putString("distance_unit", value.name).apply()
+
+    var hasDismissedLocationRationale: Boolean
+        get() = prefs.getBoolean("dismissed_location_rationale", false)
+        set(value) = prefs.edit().putBoolean("dismissed_location_rationale", value).apply()
 
     var voiceGuidanceEnabled: Boolean
         get() = prefs.getBoolean("voice_guidance", true)

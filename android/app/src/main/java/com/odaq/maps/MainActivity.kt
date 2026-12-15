@@ -6,20 +6,20 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.graphics.Color as AndroidColor
 import android.os.Build
 import android.os.Bundle
 import android.speech.RecognizerIntent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.SystemBarStyle
-import androidx.core.view.WindowCompat
-import android.graphics.Color as AndroidColor
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.core.view.WindowCompat
 import com.odaq.maps.data.model.AppLanguage
 import com.odaq.maps.navigation.NavigationForegroundService
 import com.odaq.maps.ui.MainSheetMode
@@ -69,17 +69,17 @@ class MainActivity : ComponentActivity() {
         )
         configureFullScreenCutoutAndRefreshRate()
 
-        // Keep screen on smoothly during active navigation
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         registerStopNavReceiver()
-        requestLocationAndNotificationPermissions()
+        checkInitialLocationPermission()
         handleIncomingIntent(intent)
 
         setContent {
             OdaqMapsScreen(
                 viewModel = viewModel,
-                onVoiceSearchRequest = { launchVoiceSearch() }
+                onVoiceSearchRequest = { launchVoiceSearch() },
+                onRequestLocationPermission = { launchLocationPermissionPrompt() }
             )
         }
     }
@@ -90,7 +90,6 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun configureFullScreenCutoutAndRefreshRate() {
-        // True full-screen rendering behind camera punch-holes/notches and gesture bar
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             window.isNavigationBarContrastEnforced = false
             window.isStatusBarContrastEnforced = false
@@ -118,21 +117,28 @@ class MainActivity : ComponentActivity() {
         window.attributes = attrs
     }
 
-    private fun requestLocationAndNotificationPermissions() {
+    private fun checkInitialLocationPermission() {
         val fineOk = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) ==
             PackageManager.PERMISSION_GRANTED
-        if (fineOk) {
+        val coarseOk = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED
+        if (fineOk || coarseOk) {
             viewModel.onLocationPermissionResult(true)
         } else {
-            val perms = buildList {
-                add(Manifest.permission.ACCESS_FINE_LOCATION)
-                add(Manifest.permission.ACCESS_COARSE_LOCATION)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    add(Manifest.permission.POST_NOTIFICATIONS)
-                }
-            }
-            permissionLauncher.launch(perms.toTypedArray())
+            // Open the map immediately and surface the clear, unobtrusive first-launch GPS rationale banner
+            viewModel.onLocationPermissionMissing()
         }
+    }
+
+    private fun launchLocationPermissionPrompt() {
+        val perms = buildList {
+            add(Manifest.permission.ACCESS_FINE_LOCATION)
+            add(Manifest.permission.ACCESS_COARSE_LOCATION)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                add(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+        permissionLauncher.launch(perms.toTypedArray())
     }
 
     private fun launchVoiceSearch() {

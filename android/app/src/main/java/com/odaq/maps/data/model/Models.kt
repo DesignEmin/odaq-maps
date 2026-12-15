@@ -17,13 +17,24 @@ enum class TransportMode(val valhallaCosting: String, val tomtomMode: String) {
 enum class MapThemeMode {
     AUTO,
     LIGHT,
-    DARK
+    DARK,
+    AMOLED
 }
 
 enum class MapLayerType {
     VECTOR_3D,
     VECTOR_2D,
     SATELLITE
+}
+
+enum class DistanceUnit {
+    KM,
+    MILES
+}
+
+enum class MapOrientationMode {
+    NORTH_UP,
+    HEADING_UP
 }
 
 enum class AppLanguage(val code: String, val localeTag: String) {

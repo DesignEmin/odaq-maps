@@ -1,51 +1,41 @@
 # ODAQ MAPS — Test ve Kalite Kontrol Raporu
 
 **Tarih:** 2026-12-15  
-**Sürüm:** `1.0.0` (`versionCode: 10000`, `com.odaq.maps`)
+**Sürüm:** `2.0.0` (`versionCode: 20000`, `com.odaq.maps`)
 
 ## 1. Derleme, R8 Minifikasyonu ve Kriptografik APK Doğrulaması
 
 | Kontrol | Araç / Komut | Sonuç |
 |---|---|---|
-| Kotlin & Compose Derleme (Debug + Release) | `gradle compileDebugKotlin compileReleaseKotlin` | **BAŞARILI** (0 hata) |
-| Lint Vital Analizi (Release) | `gradle lintVitalRelease` | **BAŞARILI** (0 kritik hata) |
+| Kotlin & Compose Derleme (Release) | `gradle compileReleaseKotlin` | **BAŞARILI** (0 hata) |
+| Release Birim Testleri | `gradle testReleaseUnitTest` | **BAŞARILI** (9/9 test geçti) |
 | R8 Kod Küçültme & Kaynak Sıkıştırma | `gradle assembleRelease` | **BAŞARILI** |
-| APK İmza Doğrulaması | `apksigner verify --verbose` | **DOĞRULANDI** (APK Signature Scheme v2: `true`, v3: `true`, RSA-4096) |
-| Paket Meta Verisi | `aapt2 dump badging` | `com.odaq.maps`, `minSdk=26`, `targetSdk=35`, Label: `ODAQ MAPS` |
-| Dağıtım APK Boyutu & SHA-256 | `sha256sum` | `49.6 MB` (`52,011,743` bayt) — `2c386b47112c7d1f87b2e5545685fe18ab8bc7fe718b642aab5d0c4ac044f17d` |
+| APK İmza Doğrulaması | `apksigner verify --print-certs` | **DOĞRULANDI** (`CN=ODAQ Maps Official`, SHA-256 sertifika özeti `e8b5d937...`, v1.0/v1.1 ile aynı anahtar — sorunsuz yükseltme) |
+| Paket Meta Verisi | `aapt2 dump badging` | `com.odaq.maps`, `versionCode=20000`, `versionName=2.0.0`, `minSdk=26`, `targetSdk=35`, Label: `ODAQ MAPS` |
+| Dağıtım APK Boyutu & SHA-256 | `stat` & `sha256sum` | `50.4 MB` (`52,835,654` bayt) — `84fbe014630ab7855cf0e06eae74a8be8ca95c1394e9d447af20b7d657c9efa3` |
+| DEX & ARSC Gizli Anahtar Taraması | Python ZIP/DEX tarayıcı | **TEMİZ** (`CLEAN_ZERO_KEYS_IN_APK` — APK içinde TomTom anahtarı, admin belirteci veya yönetici ekranı yok) |
 
-## 2. Birim Testleri (`gradle testDebugUnitTest`)
+## 2. Android Birim Testleri (`GeoMathTest` — 9/9)
 
-`GeoMathTest.kt` içindeki **6/6** birim testi başarıyla geçti:
-- `distanceBetweenAnkaraAndIstanbulIsRealistic` — Ankara–İstanbul kuş uçuşu mesafe hassasiyeti doğrulandı (~350 km).
-- `coordinateParserHandlesDecimalAndGeoUris` — Ondalık koordinat ve `geo:` URI ayrıştırma doğrulandı.
-- `routeSnappingDetectsOnRouteAndOffRouteAccurately` — Rota içi (<10 m) ve rota dışı (>80 m) GPS sapma tespiti doğrulandı (otomatik yeniden hesaplama tetiği).
-- `formattingWorksInTurkishAndEnglish` — Türkçe (`sa / dk / m / km`) ve İngilizce biçimlendirme doğrulandı.
-- `mapStylesContainValid3dAndSatelliteLayersWithoutNeonOrPurple` — MapLibre 3B `fill-extrusion`, OpenFreeMap ve EOxCloudless uydu katmanları doğrulandı.
-- `offlineRegionTileCountsRespectOpenFreeMapLimits` — Türkiye ve şehir çevrim dışı paketlerinin OpenFreeMap'in 3.000 karo ToS sınırının altında kaldığı doğrulandı.
+- `distanceBetweenAnkaraAndIstanbulIsRealistic` — Ankara–İstanbul mesafe hassasiyeti (~350 km).
+- `coordinateParserHandlesDecimalAndGeoUris` — Ondalık koordinat ve `geo:` URI ayrıştırma.
+- `routeSnappingDetectsOnRouteAndOffRouteAccurately` — Rota içi (<10 m) ve rota dışı (>80 m) sapma tespiti.
+- `formattingWorksInTurkishAndEnglish` — Türkçe virgüllü ondalık (`2,4 km`), İngilizce (`2.4 km`) ve süre biçimlendirme.
+- `milesAndSpeedUnitsAreConvertedCorrectly` — `mi / ft` ve `km/sa`, `km/h`, `mph` dönüşümleri.
+- `openingHoursNeverFabricateStatus` — Gerçek OSM `opening_hours` kuralları (`24/7`, gün/saat aralığı, gece geçişi, `off` geçersiz kılma; eksik/belirsiz veride `null`).
+- `amoledStyleUsesTrueBlackAnd3dBuildings` — AMOLED harita stilinde `#05070B` taban ve 3B `fill-extrusion` katmanı.
+- `mapStylesContainValid3dAndSatelliteLayersWithoutNeonOrPurple` — OpenFreeMap 3B ve EOxCloudless uydu stilleri (mor/neon yok).
+- `offlineRegionTileCountsRespectOpenFreeMapLimits` — Çevrim dışı paketlerin OpenFreeMap 3.000 karo sınırına uyumu.
 
-## 3. Türkiye Gerçek Veri ve API Testleri (Ankara, İstanbul, İzmir)
+## 3. Backend Güvenlik, 2FA ve Kota Testleri (`backend/test/security_and_quota.test.mjs` — 8/8)
 
-Canlı uç noktalara karşı `ODAQMaps/1.0.0` istemci kimliğiyle yapılan gerçek test sonuçları:
+`node backend/test/security_and_quota.test.mjs` çıktısı: **ALL 8 SECURITY, 2FA, KEY ROTATION, QUOTA & TELEMETRY TESTS PASSED!**
+- Yetkisiz yönetici erişiminin engellenmesi (HTTP 401/403)
+- PBKDF2-SHA256 parola + RFC 6238 TOTP 2FA doğrulaması
+- AES-256-GCM şifreli TomTom anahtarı ekleme/değiştirme/maskeleme
+- %50 / %75 / %90 / %100 ücretsiz kota uyarıları ve otomatik ücretli geçişin engellenmesi
+- Bakım modu, özellik bayrakları ve güncelleme manifesti yönetimi
 
-| Test Senaryosu | Sağlayıcı | Gerçek Sonuç |
-|---|---|---|
-| **Ankara Adres Arama** ("Atatürk Bulvarı Kızılay Çankaya Ankara") | Nominatim OSM | Bulundu (`39.91819, 32.85407` — Devlet Mahallesi, Çankaya, 06420) |
-| **İstanbul Adres Arama** ("İstiklal Caddesi Beyoğlu İstanbul") | Nominatim OSM | Bulundu (`41.03386, 28.97817` — Kuloğlu Mahallesi, Beyoğlu, 34433) |
-| **İzmir Adres Arama** ("Kıbrıs Şehitleri Caddesi Alsancak Konak İzmir") | Nominatim OSM | Bulundu (`38.43724, 27.14322` — Alsancak Mahallesi, Konak, 35220) |
-| **Yakındaki İşletmeler (Ankara Eczane / İstanbul Kafe / İzmir Hastane)** | Nominatim `extratags` + Overpass | Gerçek telefon ve web siteleri alındı (örn. `Özel Karataş Hastanesi`, `Kahve Dünyası`, `Bayındır Eczanesi +90 312 431 35 69`); eksik veri uydurulmadı |
-| **Ankara Rota (Kızılay → Anıtkabir, Araç)** | Valhalla FOSSGIS (`tr-TR`) | `4.26 km`, `11.5 dk`, `2 alternatif rota`, `12 manevra`, Türkçe TTS: *"15 Temmuz Milli İrade Meydanı üzerinde kuzey yönüne ilerleyin."* |
-| **İstanbul Rota (Taksim → Kadıköy, Ücretli Yol Hariç)** | Valhalla FOSSGIS (`tr-TR`) | `15.81 km`, `29.7 dk`, `1 alternatif rota`, `15 manevra`, Türkçe TTS: *"Sıraselviler Caddesi üzerinde güneybatı yönüne ilerleyin. Sonra Kazancı Yokuşu yönüne sola dönün."* |
-| **İzmir Rota (Konak → Bornova, Araç)** | Valhalla FOSSGIS (`tr-TR`) | `9.93 km`, `22.8 dk`, `1 alternatif rota`, `14 manevra`, Türkçe TTS: *"Cumhuriyet Bulvarı üzerinde kuzey yönüne ilerleyin."* |
-| **Ankara Yaya Rotası (Kızılay → Tunalı)** | Valhalla FOSSGIS (`pedestrian`) | `2.09 km`, `28.7 dk`, `2 alternatif rota`, `13 manevra` |
-| **OpenFreeMap 3B Vektör Karolar & EOxCloudless Uydu** | HTTP/2 doğrulaması | `tiles.openfreemap.org/planet` ve `tiles.maps.eox.at` `HTTP/2 200` döndü |
+## 4. Fiziksel Cihazda Doğrulanacak Öğeler
 
-## 4. Gerçek Cihazda Test Edilmesi Gereken Donanım Senaryoları
-
-Aşağıdaki fiziksel donanım testleri bulut Linux VM ortamında donanım bulunmadığından fiziksel Android telefon/tablet üzerinde doğrulanmalıdır:
-- Açık havada gerçek GPS uydu kilidi ve hareket halinde rota yeniden hesaplama saha testi
-- Fiziksel hoparlör / araç Bluetooth üzerinden Türkçe TTS ses kalitesi ve arka plan/ekran kapalı sesli yönlendirme
-- Uzun süreli sürüş pil tüketimi ölçümü (normal mod vs pil tasarrufu modu)
-- Fiziksel tablet, katlanabilir ekran ve Samsung DeX harici monitör pencere yeniden boyutlandırma testi
-- Kullanıcının kendi ücretsiz TomTom API anahtarıyla canlı trafik akışı ve kaza/yol çalışması katmanı görsel testi
-- Android cihazda imzalı APK kurulum ekranı ve güncelleme akışı testi
+Bulut derleme ortamında fiziksel telefon/tablet bulunmadığından canlı GPS sürüşü, Samsung Now Bar / Android Live Updates kilit ekranı görünümü, One UI monokrom temalı simge ve Bluetooth ses odaklanması gerçek cihazda kurulum sonrası test edilmelidir.

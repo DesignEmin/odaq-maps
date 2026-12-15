@@ -18,3 +18,4 @@ website/downloads/*.apk
 # OS / Editor
 .DS_Store
 Thumbs.db
+android/.kotlin/

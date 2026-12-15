@@ -16,8 +16,8 @@ import com.odaq.maps.MainActivity
 import com.odaq.maps.R
 
 /**
- * Foreground Service keeping GPS tracking and voice guidance alive when the app is in background
- * or the device screen is locked/off.
+ * Foreground Service keeping GPS tracking, Bluetooth/device voice guidance, lock-screen turn card,
+ * and Android Live Updates / Samsung One UI Now Bar compatible ongoing status active in background.
  */
 class NavigationForegroundService : Service() {
 
@@ -78,17 +78,30 @@ class NavigationForegroundService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        return NotificationCompat.Builder(this, CHANNEL_ID)
+        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_odaq_mark)
+            .setColor(0xFF055BFF.toInt())
+            .setColorized(false)
             .setContentTitle(title)
             .setContentText(subtitle)
+            .setSubText("ODAQ MAPS")
+            .setShowWhen(false)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC) // Visible on lock screen
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_NAVIGATION)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setContentIntent(openIntent)
             .addAction(0, getString(R.string.nav_stop_action), stopIntent)
-            .build()
+
+        // Opt into Android 16+ Live Updates / Samsung One UI 7+ Now Bar promoted ongoing status when supported
+        runCatching {
+            val method = builder.javaClass.getMethod("setRequestPromotedOngoing", Boolean::class.javaPrimitiveType)
+            method.invoke(builder, true)
+        }
+
+        return builder.build()
     }
 
     private fun createChannel() {
@@ -99,6 +112,7 @@ class NavigationForegroundService : Service() {
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
                 description = getString(R.string.nav_channel_desc)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
                 setShowBadge(false)
             }
             val nm = getSystemService(NotificationManager::class.java)

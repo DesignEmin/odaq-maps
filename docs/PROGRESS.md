@@ -9,3 +9,11 @@
   - [x] Normal kullanıcı uygulamasından tüm API anahtarı / geliştirici ayarları kaldırıldı (`OdaqProxyClient` ile sıfır yapılandırma deneyimi)
   - [x] Normal indirme sitesinden tamamen ayrı, şifreli **ODAQ ADMIN** paneli (`website/admin/`)
   - [x] 8/8 güvenlik, 2FA, anahtar rotasyonu, bakım modu ve kota koruma testi geçti
+- [x] **v2.0.0 — Premium UI/UX 2.0 & Nihai Tasarım:**
+  - [x] Onaylanmış ODAQ MAPS simgesi değiştirilmeden tüm mipmap yoğunluklarına, Android Adaptive Icon + Samsung One UI monokrom katmanına, açılış ekranına ve resmî web sitesine entegre edildi
+  - [x] Liquid Glass tasarım sistemi (yüksek kontrastlı buzlu cam yüzeyler, sıfır mor/neon), Otomatik / Gündüz / Gece / AMOLED temaları ve km / mil birim desteği
+  - [x] Yeniden tasarlanan 3 kademeli sürüklenebilir ana ekran alt paneli (`COLLAPSED` / `HALF` / `EXPANDED`), "Nereye gidiyoruz?" araması ve kompakt sağ kontrol grubu
+  - [x] Yenilenmiş ODAQ 2.0 harita stili (yol kenarlıkları, sanayi/orman alanları, 2B taban + 3B bina ekstrüzyonları, tipografik etiket hiyerarşisi)
+  - [x] Onaylanan navigasyon ekranına birebir uyumlu aktif navigasyon arayüzü (üst bar, `#055BFF` dönüş karesi, kesikli şerit kapsülü, yol adı hapı, hız sınırı + hız göstergesi, mat kobalt rota, alt ETA kartı)
+  - [x] İlk açılış konum izni gerekçe kartı, OpenStreetMap `opening_hours` açık/kapalı ayrıştırıcısı, çok duraklı rota sıralama/kaldırma, kilit ekranı / Live Updates uyumlu navigasyon bildirimi ve yenilenmiş widget
+  - [x] İmzalı `ODAQ-Maps-v2.0.0-release.apk` (`versionCode: 20000`, `50.4 MB`), 9/9 Android birim testi, 8/8 backend güvenlik testi, DEX gizli anahtar taraması (`CLEAN_ZERO_KEYS_IN_APK`) ve güncellenmiş resmî indirme sitesi

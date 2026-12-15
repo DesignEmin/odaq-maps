@@ -1,6 +1,5 @@
 package com.odaq.maps.map
 
-import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -33,6 +32,7 @@ import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
+import org.maplibre.android.style.expressions.Expression
 import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
@@ -66,11 +66,14 @@ private const val LYR_DEST_PIN = "odaq-dest-pin-lyr"
 private const val LYR_USER_PUCK = "odaq-user-puck-lyr"
 
 private const val IMG_USER_PUCK = "odaq-user-puck-img"
+private const val IMG_NAV_CHEVRON = "odaq-nav-chevron-img"
 private const val IMG_DEST_PIN = "odaq-dest-pin-img"
 
 @Composable
 fun OdaqMapCanvas(
     isDark: Boolean,
+    isAmoled: Boolean = false,
+    isNavigating: Boolean = false,
     mapLayer: MapLayerType,
     routes: List<NavigationRoute>,
     selectedRouteIndex: Int,
@@ -117,21 +120,21 @@ fun OdaqMapCanvas(
         }
     }
 
-    // Apply ODAQ Map Style whenever dark/light or 3D/2D/Satellite changes
-    LaunchedEffect(mapInstance, isDark, mapLayer) {
+    // Apply ODAQ 2.0 Map Style whenever dark/AMOLED/light or 3D/2D/Satellite changes
+    LaunchedEffect(mapInstance, isDark, isAmoled, mapLayer) {
         val map = mapInstance ?: return@LaunchedEffect
-        val key = "${isDark}_${mapLayer.name}"
+        val key = "${isDark}_${isAmoled}_${mapLayer.name}"
         if (appliedStyleKey.value == key) return@LaunchedEffect
         appliedStyleKey.value = key
 
-        val styleJson = OdaqMapStyleBuilder.buildStyleJson(isDark, mapLayer)
+        val styleJson = OdaqMapStyleBuilder.buildStyleJson(isDark, mapLayer, isAmoled)
         map.setStyle(Style.Builder().fromJson(styleJson)) { style ->
             setupOdaqOverlays(style, isDark)
             styleReadyNonce++
         }
     }
 
-    // Update routes, traffic flow overlay, incidents, destination pin, and ODAQ user puck
+    // Update routes, traffic flow overlay, incidents, destination pin, and ODAQ user puck/arrow
     LaunchedEffect(
         mapInstance,
         styleReadyNonce,
@@ -140,7 +143,8 @@ fun OdaqMapCanvas(
         selectedPlace,
         gpsFix,
         incidents,
-        trafficTileUrl
+        trafficTileUrl,
+        isNavigating
     ) {
         val map = mapInstance ?: return@LaunchedEffect
         val style = map.style ?: return@LaunchedEffect
@@ -159,7 +163,7 @@ fun OdaqMapCanvas(
         style.getSourceAs<GeoJsonSource>(SRC_ALT_ROUTES)
             ?.setGeoJson(FeatureCollection.fromFeatures(altFeatures))
 
-        // 3. Active Route in Matte ODAQ Blue (#1F6FEB) — ZERO glow/halo/neon!
+        // 3. Active Route in Matte ODAQ Cobalt Blue (#0B63F6) — ZERO glow/halo/neon!
         val activeRoute = routes.getOrNull(selectedRouteIndex)
         val activeFeatures = if (activeRoute != null && activeRoute.geometry.size >= 2) {
             listOf(
@@ -208,7 +212,7 @@ fun OdaqMapCanvas(
         style.getSourceAs<GeoJsonSource>(SRC_DEST_PIN)
             ?.setGeoJson(FeatureCollection.fromFeatures(pinFeatures))
 
-        // 7. User Location Puck (ODAQ Geometric Ring + Matte Blue Dot)
+        // 7. User Location Puck (Navigation Chevron in active nav; ODAQ Ring+Dot in explore)
         val puckFeatures = if (gpsFix != null) {
             listOf(
                 Feature.fromGeometry(Point.fromLngLat(gpsFix.lon, gpsFix.lat)).apply {
@@ -219,11 +223,12 @@ fun OdaqMapCanvas(
         style.getSourceAs<GeoJsonSource>(SRC_USER_PUCK)
             ?.setGeoJson(FeatureCollection.fromFeatures(puckFeatures))
         style.getLayerAs<SymbolLayer>(LYR_USER_PUCK)?.setProperties(
+            PropertyFactory.iconImage(if (isNavigating) IMG_NAV_CHEVRON else IMG_USER_PUCK),
             PropertyFactory.iconRotate(gpsFix?.bearing ?: 0f)
         )
     }
 
-    // Smooth camera animations
+    // Smooth physics-like camera animations (faster 450ms interpolation during active GPS drive)
     LaunchedEffect(mapInstance, cameraCommand) {
         val map = mapInstance ?: return@LaunchedEffect
         val cmd = cameraCommand ?: return@LaunchedEffect
@@ -233,7 +238,8 @@ fun OdaqMapCanvas(
             .tilt(cmd.tilt)
             .bearing(cmd.bearing)
             .build()
-        map.animateCamera(CameraUpdateFactory.newCameraPosition(position), 650)
+        val durationMs = if (isNavigating) 450 else 650
+        map.animateCamera(CameraUpdateFactory.newCameraPosition(position), durationMs)
     }
 
     AndroidView(
@@ -242,20 +248,21 @@ fun OdaqMapCanvas(
             mapView.getMapAsync { map ->
                 mapInstance = map
                 map.uiSettings.apply {
-                    isCompassEnabled = true
-                    compassGravity = android.view.Gravity.TOP or android.view.Gravity.START
-                    setCompassMargins(36, 136, 0, 0)
+                    // Integrated Liquid Glass compass/orientation control replaces legacy top-left widget
+                    isCompassEnabled = false
                     isLogoEnabled = false
                     isAttributionEnabled = true
-                    attributionGravity = android.view.Gravity.BOTTOM or android.view.Gravity.START
+                    attributionGravity = android.view.Gravity.TOP or android.view.Gravity.START
+                    setAttributionMargins(28, 120, 0, 0)
                     isTiltGesturesEnabled = true
                     isRotateGesturesEnabled = true
+                    isQuickZoomGesturesEnabled = true
                 }
                 // Default initial camera centered on Ankara, Türkiye
                 map.cameraPosition = CameraPosition.Builder()
                     .target(LatLng(39.92077, 32.85411))
                     .zoom(12.2)
-                    .tilt(if (mapLayer == MapLayerType.VECTOR_3D) 38.0 else 0.0)
+                    .tilt(if (mapLayer == MapLayerType.VECTOR_3D) 42.0 else 0.0)
                     .build()
 
                 map.addOnMapLongClickListener { latLng ->
@@ -285,11 +292,10 @@ fun OdaqMapCanvas(
 }
 
 private fun setupOdaqOverlays(style: Style, isDark: Boolean) {
-    // Register custom ODAQ user puck & destination pin bitmaps
     style.addImage(IMG_USER_PUCK, createOdaqUserPuckBitmap(isDark))
+    style.addImage(IMG_NAV_CHEVRON, createOdaqNavChevronBitmap())
     style.addImage(IMG_DEST_PIN, createDestinationPinBitmap())
 
-    // Empty GeoJSON sources
     style.addSource(GeoJsonSource(SRC_ALT_ROUTES))
     style.addSource(GeoJsonSource(SRC_ACTIVE_ROUTE))
     style.addSource(GeoJsonSource(SRC_TRAFFIC_SEGS))
@@ -297,32 +303,38 @@ private fun setupOdaqOverlays(style: Style, isDark: Boolean) {
     style.addSource(GeoJsonSource(SRC_DEST_PIN))
     style.addSource(GeoJsonSource(SRC_USER_PUCK))
 
-    // Alternative routes layer (muted slate-blue, matte)
+    // Alternative routes layer (muted slate, matte)
     style.addLayer(
         LineLayer(LYR_ALT_ROUTES, SRC_ALT_ROUTES).withProperties(
-            PropertyFactory.lineColor(if (isDark) "#4A5970" else "#8A99AE"),
-            PropertyFactory.lineWidth(6.0f),
-            PropertyFactory.lineOpacity(0.75f),
+            PropertyFactory.lineColor(if (isDark) "#465770" else "#8B9AB0"),
+            PropertyFactory.lineWidth(
+                Expression.interpolate(Expression.linear(), Expression.zoom(), Expression.stop(10, 4.5f), Expression.stop(16, 7.5f))
+            ),
+            PropertyFactory.lineOpacity(0.76f),
             PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
             PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND)
         )
     )
 
-    // Active route casing (crisp dark-blue edge, strictly NO glow or blur!)
+    // Active route casing (crisp dark-cobalt border, strictly ZERO glow/blur)
     style.addLayer(
         LineLayer(LYR_ROUTE_CASING, SRC_ACTIVE_ROUTE).withProperties(
-            PropertyFactory.lineColor("#0F3B82"),
-            PropertyFactory.lineWidth(10.5f),
+            PropertyFactory.lineColor("#082E78"),
+            PropertyFactory.lineWidth(
+                Expression.interpolate(Expression.linear(), Expression.zoom(), Expression.stop(10, 7.5f), Expression.stop(16, 13.0f))
+            ),
             PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
             PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND)
         )
     )
 
-    // Active route main stroke — matte, balanced, unmistakable ODAQ Blue (#1F6FEB)
+    // Active route main stroke — matte, balanced ODAQ Cobalt Blue (#0B63F6)
     style.addLayer(
         LineLayer(LYR_ROUTE_MAIN, SRC_ACTIVE_ROUTE).withProperties(
-            PropertyFactory.lineColor("#1F6FEB"),
-            PropertyFactory.lineWidth(7.2f),
+            PropertyFactory.lineColor("#0B63F6"),
+            PropertyFactory.lineWidth(
+                Expression.interpolate(Expression.linear(), Expression.zoom(), Expression.stop(10, 5.2f), Expression.stop(16, 9.2f))
+            ),
             PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
             PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND)
         )
@@ -331,26 +343,24 @@ private fun setupOdaqOverlays(style: Style, isDark: Boolean) {
     // Moderate & Heavy traffic segments on top of route (Orange / Red)
     style.addLayer(
         LineLayer(LYR_TRAFFIC_MOD, SRC_TRAFFIC_SEGS)
-            .withFilter(org.maplibre.android.style.expressions.Expression.eq(
-                org.maplibre.android.style.expressions.Expression.get("severity"),
-                org.maplibre.android.style.expressions.Expression.literal("MODERATE")
-            ))
+            .withFilter(Expression.eq(Expression.get("severity"), Expression.literal("MODERATE")))
             .withProperties(
-                PropertyFactory.lineColor("#E68A1E"),
-                PropertyFactory.lineWidth(7.2f),
+                PropertyFactory.lineColor("#EF921E"),
+                PropertyFactory.lineWidth(
+                    Expression.interpolate(Expression.linear(), Expression.zoom(), Expression.stop(10, 5.2f), Expression.stop(16, 9.2f))
+                ),
                 PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
                 PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND)
             )
     )
     style.addLayer(
         LineLayer(LYR_TRAFFIC_HEAVY, SRC_TRAFFIC_SEGS)
-            .withFilter(org.maplibre.android.style.expressions.Expression.neq(
-                org.maplibre.android.style.expressions.Expression.get("severity"),
-                org.maplibre.android.style.expressions.Expression.literal("MODERATE")
-            ))
+            .withFilter(Expression.neq(Expression.get("severity"), Expression.literal("MODERATE")))
             .withProperties(
-                PropertyFactory.lineColor("#D93838"),
-                PropertyFactory.lineWidth(7.4f),
+                PropertyFactory.lineColor("#E03E3E"),
+                PropertyFactory.lineWidth(
+                    Expression.interpolate(Expression.linear(), Expression.zoom(), Expression.stop(10, 5.4f), Expression.stop(16, 9.5f))
+                ),
                 PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
                 PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND)
             )
@@ -360,9 +370,9 @@ private fun setupOdaqOverlays(style: Style, isDark: Boolean) {
     style.addLayer(
         CircleLayer(LYR_INCIDENTS, SRC_INCIDENTS).withProperties(
             PropertyFactory.circleRadius(7.5f),
-            PropertyFactory.circleColor("#D93838"),
-            PropertyFactory.circleStrokeWidth(2.0f),
-            PropertyFactory.circleStrokeColor("#F4F6F9")
+            PropertyFactory.circleColor("#E03E3E"),
+            PropertyFactory.circleStrokeWidth(2.2f),
+            PropertyFactory.circleStrokeColor("#F4F6FA")
         )
     )
 
@@ -376,7 +386,7 @@ private fun setupOdaqOverlays(style: Style, isDark: Boolean) {
         )
     )
 
-    // ODAQ User Location Puck (Geometric Ring + Matte Blue Dot)
+    // ODAQ User Location Puck / Navigation Chevron
     style.addLayer(
         SymbolLayer(LYR_USER_PUCK, SRC_USER_PUCK).withProperties(
             PropertyFactory.iconImage(IMG_USER_PUCK),
@@ -406,7 +416,7 @@ private fun updateTrafficTileOverlay(style: Style, trafficTileUrl: String?) {
     }
     if (existingLayer == null) {
         val layer = RasterLayer(LYR_TOMTOM_TRAFFIC, SRC_TOMTOM_TRAFFIC).withProperties(
-            PropertyFactory.rasterOpacity(0.82f)
+            PropertyFactory.rasterOpacity(0.76f)
         )
         if (style.getLayer(LYR_ALT_ROUTES) != null) {
             style.addLayerBelow(layer, LYR_ALT_ROUTES)
@@ -417,43 +427,45 @@ private fun updateTrafficTileOverlay(style: Style, trafficTileUrl: String?) {
 }
 
 /**
- * Draws the custom ODAQ user location marker:
- * Precision outer geometric ring + solid matte ODAQ Blue core dot + crisp north heading triangle.
+ * Draws the sleek ODAQ explore-mode location marker:
+ * Precision outer ring + matte ODAQ Cobalt Blue core dot + subtle heading pointer.
  */
 private fun createOdaqUserPuckBitmap(isDark: Boolean): Bitmap {
-    val size = 112
+    val size = 108
     val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bmp)
     val cx = size / 2f
     val cy = size / 2f + 6f
 
-    // Subtle dark grounding disc
+    val haloDisc = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#2E055BFF")
+        style = Paint.Style.FILL
+    }
+    canvas.drawCircle(cx, cy, 34f, haloDisc)
+
     val discPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = if (isDark) Color.parseColor("#E614181F") else Color.parseColor("#F0FFFFFF")
+        color = if (isDark) Color.parseColor("#F0111827") else Color.parseColor("#F8FFFFFF")
         style = Paint.Style.FILL
     }
-    canvas.drawCircle(cx, cy, 28f, discPaint)
+    canvas.drawCircle(cx, cy, 24f, discPaint)
 
-    // Geometric ODAQ outer ring
     val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = if (isDark) Color.parseColor("#F4F6F9") else Color.parseColor("#14181F")
+        color = if (isDark) Color.parseColor("#F4F6FA") else Color.parseColor("#111827")
         style = Paint.Style.STROKE
-        strokeWidth = 6.5f
+        strokeWidth = 5.5f
     }
-    canvas.drawCircle(cx, cy, 25f, ringPaint)
+    canvas.drawCircle(cx, cy, 21f, ringPaint)
 
-    // Solid matte ODAQ Blue center dot
     val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#1B6EF3")
+        color = Color.parseColor("#055BFF")
         style = Paint.Style.FILL
     }
-    canvas.drawCircle(cx, cy, 12.5f, dotPaint)
+    canvas.drawCircle(cx, cy, 11.5f, dotPaint)
 
-    // Directional heading chevron
     val arrowPath = Path().apply {
-        moveTo(cx, 6f)
-        lineTo(cx + 12f, 24f)
-        lineTo(cx - 12f, 24f)
+        moveTo(cx, 7f)
+        lineTo(cx + 10.5f, 23f)
+        lineTo(cx - 10.5f, 23f)
         close()
     }
     canvas.drawPath(arrowPath, dotPaint)
@@ -461,31 +473,85 @@ private fun createOdaqUserPuckBitmap(isDark: Boolean): Bitmap {
     return bmp
 }
 
+/**
+ * Draws the approved Active Navigation chevron puck matching ODAQ_MAPS_Navigation.png:
+ * Matte ODAQ Cobalt Blue directional chevron framed by a crisp white border on a dark grounding disc.
+ */
+private fun createOdaqNavChevronBitmap(): Bitmap {
+    val size = 128
+    val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bmp)
+    val cx = size / 2f
+    val cy = size / 2f
+
+    // Subtle dark grounding disc beneath the arrow
+    val baseDisc = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#780B1018")
+        style = Paint.Style.FILL
+    }
+    canvas.drawCircle(cx, cy + 4f, 44f, baseDisc)
+
+    val chevron = Path().apply {
+        moveTo(cx, 16f)
+        lineTo(cx + 34f, 98f)
+        lineTo(cx, 80f)
+        lineTo(cx - 34f, 98f)
+        close()
+    }
+
+    val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#0B63F6")
+        style = Paint.Style.FILL
+    }
+    val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#FFFFFF")
+        style = Paint.Style.STROKE
+        strokeWidth = 7.5f
+        strokeJoin = Paint.Join.ROUND
+    }
+
+    canvas.drawPath(chevron, fillPaint)
+    canvas.drawPath(chevron, strokePaint)
+    return bmp
+}
+
 private fun createDestinationPinBitmap(): Bitmap {
-    val w = 72
-    val h = 92
+    val w = 74
+    val h = 94
     val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bmp)
     val cx = w / 2f
 
-    val pinPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#1B6EF3")
+    val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#FFFFFF")
         style = Paint.Style.FILL
     }
+    val pinPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#055BFF")
+        style = Paint.Style.FILL
+    }
+    val outerPath = Path().apply {
+        moveTo(cx, h - 3f)
+        lineTo(cx - 25f, 44f)
+        lineTo(cx + 25f, 44f)
+        close()
+    }
+    canvas.drawPath(outerPath, borderPaint)
+    canvas.drawCircle(cx, 35f, 29f, borderPaint)
+
     val pinPath = Path().apply {
-        moveTo(cx, h - 6f)
-        lineTo(cx - 22f, 44f)
-        lineTo(cx + 22f, 44f)
+        moveTo(cx, h - 9f)
+        lineTo(cx - 21f, 44f)
+        lineTo(cx + 21f, 44f)
         close()
     }
     canvas.drawPath(pinPath, pinPaint)
-    canvas.drawCircle(cx, 34f, 26f, pinPaint)
+    canvas.drawCircle(cx, 35f, 25f, pinPaint)
 
-    val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#F4F6F9")
-        style = Paint.Style.STROKE
-        strokeWidth = 5f
+    val innerDot = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#FFFFFF")
+        style = Paint.Style.FILL
     }
-    canvas.drawCircle(cx, 34f, 13f, ringPaint)
+    canvas.drawCircle(cx, 35f, 9.5f, innerDot)
     return bmp
 }

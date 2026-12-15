@@ -30,8 +30,8 @@ android {
         applicationId = "com.odaq.maps"
         minSdk = 26
         targetSdk = 35
-        versionCode = 10100
-        versionName = "1.1.0"
+        versionCode = 20000
+        versionName = "2.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -40,7 +40,7 @@ android {
 
         buildConfigField("String", "ODAQ_PROXY_BASE_URL", "\"$odaqProxyBaseUrl\"")
         buildConfigField("String", "UPDATE_MANIFEST_URL", "\"$updateManifestUrl\"")
-        buildConfigField("String", "APP_USER_AGENT", "\"ODAQMaps/1.1.0 (com.odaq.maps; Android)\"")
+        buildConfigField("String", "APP_USER_AGENT", "\"ODAQMaps/2.0.0 (com.odaq.maps; Android)\"")
     }
 
     signingConfigs {

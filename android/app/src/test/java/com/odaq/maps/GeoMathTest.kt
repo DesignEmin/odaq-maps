@@ -1,7 +1,9 @@
 package com.odaq.maps
 
 import com.odaq.maps.data.model.AppLanguage
+import com.odaq.maps.data.model.DistanceUnit
 import com.odaq.maps.data.model.GeoPoint
+import java.util.Calendar
 import com.odaq.maps.data.model.MapLayerType
 import com.odaq.maps.map.OdaqMapStyleBuilder
 import com.odaq.maps.util.GeoMath
@@ -56,9 +58,44 @@ class GeoMathTest {
     @Test
     fun formattingWorksInTurkishAndEnglish() {
         assertEquals("450 m", GeoMath.formatDistance(452.0, AppLanguage.TURKISH))
-        assertEquals("2.4 km", GeoMath.formatDistance(2410.0, AppLanguage.TURKISH))
+        assertEquals("2,4 km", GeoMath.formatDistance(2410.0, AppLanguage.TURKISH))
+        assertEquals("2.4 km", GeoMath.formatDistance(2410.0, AppLanguage.ENGLISH))
         assertEquals("1 sa 25 dk", GeoMath.formatDuration(5100.0, AppLanguage.TURKISH))
         assertEquals("1h 25m", GeoMath.formatDuration(5100.0, AppLanguage.ENGLISH))
+    }
+
+    @Test
+    fun milesAndSpeedUnitsAreConvertedCorrectly() {
+        assertEquals("2.0 mi", GeoMath.formatDistance(3218.7, AppLanguage.ENGLISH, DistanceUnit.MILES))
+        assertTrue(GeoMath.formatDistance(100.0, AppLanguage.ENGLISH, DistanceUnit.MILES).endsWith("ft"))
+        assertEquals(62, GeoMath.formatSpeedValue(100, DistanceUnit.MILES))
+        assertEquals(100, GeoMath.formatSpeedValue(100, DistanceUnit.KM))
+        assertEquals("km/sa", GeoMath.speedUnitLabel(AppLanguage.TURKISH, DistanceUnit.KM))
+        assertEquals("km/h", GeoMath.speedUnitLabel(AppLanguage.ENGLISH, DistanceUnit.KM))
+        assertEquals("mph", GeoMath.speedUnitLabel(AppLanguage.TURKISH, DistanceUnit.MILES))
+    }
+
+    private fun wednesdayAt(hour: Int): Long = Calendar.getInstance().apply {
+        set(2026, Calendar.DECEMBER, 16, hour, 0, 0) // 16 Dec 2026 is a Wednesday
+        set(Calendar.MILLISECOND, 0)
+    }.timeInMillis
+
+    @Test
+    fun openingHoursNeverFabricateStatus() {
+        assertEquals(true, GeoMath.parseOsmOpeningHoursStatus("24/7"))
+        assertNull(GeoMath.parseOsmOpeningHoursStatus(null))
+        assertNull(GeoMath.parseOsmOpeningHoursStatus(""))
+        assertEquals(true, GeoMath.parseOsmOpeningHoursStatus("Mo-Fr 09:00-18:00", wednesdayAt(10)))
+        assertEquals(false, GeoMath.parseOsmOpeningHoursStatus("Mo-Fr 09:00-18:00", wednesdayAt(20)))
+        assertEquals(true, GeoMath.parseOsmOpeningHoursStatus("18:00-02:00", wednesdayAt(23)))
+        assertEquals(false, GeoMath.parseOsmOpeningHoursStatus("Mo-Su 09:00-18:00; We off", wednesdayAt(10)))
+    }
+
+    @Test
+    fun amoledStyleUsesTrueBlackAnd3dBuildings() {
+        val amoled = OdaqMapStyleBuilder.buildStyleJson(isDark = true, layerType = MapLayerType.VECTOR_3D, isAmoled = true)
+        assertTrue(amoled.contains("#05070B"))
+        assertTrue(amoled.contains("fill-extrusion"))
     }
 
     @Test

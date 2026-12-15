@@ -11,6 +11,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -29,13 +32,24 @@ import okhttp3.Request
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.math.cos
 import kotlin.math.ln
 
 /**
- * Google Maps-grade automatic multi-engine parallel search repository (zero manual scope buttons):
+ * F17: Progressive search emission distinguishing local/streaming results, completion, and network errors.
+ */
+data class SearchProgressBatch(
+    val results: List<PlaceResult>,
+    val isComplete: Boolean,
+    val hadOnlineError: Boolean = false
+)
+
+/**
+ * Google Maps-grade automatic multi-engine progressive search repository (zero manual scope buttons):
  * 1. Direct coordinates (instant offline & online)
- * 2. Local Room offline POI index (Turkish diacritic-tolerant)
- * 3. ODAQ Overture Türkiye Places CDN (1.3M+ real Turkish businesses, factories, OSB firms, cafes, shops,
+ * 2. Local Room offline POI index (Turkish-folded & proximity-ordered across multi-city packs)
+ * 3. ODAQ Overture Türkiye Places CDN (1.9M+ real Turkish businesses, factories, OSB firms, cafes, shops,
  *    pharmacies, hotels & offices from Meta + Microsoft + TomTom + Amazon open data, CDLA-Permissive-2.0)
  * 4. Server-proxied TomTom Orbis Places & Fuzzy Search (when configured via ODAQ ADMIN)
  * 5. Esri ArcGIS World Geocoder Triple Pass (Suggest+Resolve + Direct Full Address + POI Category + Map Area)
@@ -50,8 +64,8 @@ class SearchRepository(
     private val proxyClient: OdaqProxyClient
 ) {
     private val fastClient: OkHttpClient = httpClient.newBuilder()
-        .connectTimeout(5, TimeUnit.SECONDS)
-        .readTimeout(7, TimeUnit.SECONDS)
+        .connectTimeout(4, TimeUnit.SECONDS)
+        .readTimeout(6, TimeUnit.SECONDS)
         .build()
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
@@ -68,43 +82,36 @@ class SearchRepository(
     private val overtureMetaMutex = Mutex()
     private val shardCache = ConcurrentHashMap<String, List<String>>()
 
-    suspend fun search(
-        query: String,
-        near: GeoPoint?,
-        language: AppLanguage,
-        isOnline: Boolean,
-        mapCenter: GeoPoint? = null
-    ): List<PlaceResult> = withContext(Dispatchers.IO) {
-        val trimmed = query.trim()
-        if (trimmed.isEmpty()) return@withContext emptyList()
+    fun clearCaches() {
+        searchCache.clear()
+        shardCache.clear()
+    }
 
-        val distanceAnchor = near ?: mapCenter
-        val biasPoint = near ?: mapCenter
-
-        // 1. Direct coordinate detection (instant offline & online)
-        GeoMath.parseCoordinates(trimmed)?.let { coord ->
-            val label = if (language == AppLanguage.TURKISH) "Koordinat Konumu" else "Coordinate Location"
-            val reverse = if (isOnline) reverseGeocode(coord.lat, coord.lon, language) else null
-            return@withContext listOf(
-                PlaceResult(
-                    id = "coord_${coord.lat}_${coord.lon}",
-                    name = reverse?.name ?: label,
-                    address = reverse?.address ?: String.format(Locale.US, "%.5f, %.5f", coord.lat, coord.lon),
-                    lat = coord.lat,
-                    lon = coord.lon,
-                    category = "coordinate",
-                    distanceMeters = distanceAnchor?.let { GeoMath.distanceMeters(it, coord) },
-                    isOffline = !isOnline
-                )
-            )
-        }
-
-        // 2. Local offline Room POI index (raw + folded query)
+    private suspend fun queryLocalOfflinePois(
+        trimmed: String,
+        distanceAnchor: GeoPoint?,
+        limit: Int = 60
+    ): List<PlaceResult> {
         val rawLower = trimmed.lowercase(Locale("tr"))
         val foldedLower = foldTurkish(trimmed)
-        val offlineRaw = dao.searchOfflinePois(rawLower, 15)
-        val offlineFolded = if (foldedLower != rawLower) dao.searchOfflinePois(foldedLower, 15) else emptyList()
-        val offlineMatches = (offlineRaw + offlineFolded)
+        val entities = if (distanceAnchor != null) {
+            val cosLat = cos(Math.toRadians(distanceAnchor.lat))
+            dao.searchOfflinePoisNearest(
+                queryFolded = foldedLower,
+                queryLower = rawLower,
+                refLat = distanceAnchor.lat,
+                refLon = distanceAnchor.lon,
+                cosLatSq = cosLat * cosLat,
+                limit = limit
+            )
+        } else {
+            dao.searchOfflinePois(
+                queryFolded = foldedLower,
+                queryLower = rawLower,
+                limit = limit
+            )
+        }
+        return entities
             .distinctBy { it.id }
             .map { entity ->
                 PlaceResult(
@@ -122,18 +129,75 @@ class SearchRepository(
                 )
             }
             .sortedBy { it.distanceMeters ?: Double.MAX_VALUE }
+    }
 
-        if (!isOnline) {
-            return@withContext offlineMatches
+    /**
+     * F17: Streams local results immediately, then merges online providers progressively with
+     * per-provider timeouts, failure tracking, and stable deduped ranking.
+     */
+    fun searchProgressive(
+        query: String,
+        near: GeoPoint?,
+        language: AppLanguage,
+        isOnline: Boolean,
+        mapCenter: GeoPoint? = null
+    ): Flow<SearchProgressBatch> = channelFlow {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) {
+            send(SearchProgressBatch(emptyList(), isComplete = true))
+            return@channelFlow
         }
 
-        val cfg = proxyClient.refreshConfig(force = false)
-        val orbisEnabled = !cfg.maintenanceMode && cfg.features.orbisSearch
+        val distanceAnchor = near ?: mapCenter
+        val biasPoint = near ?: mapCenter
 
-        val cacheKey = "${foldedLower}_${biasPoint?.let { "${(it.lat * 20).toInt()}_${(it.lon * 20).toInt()}" } ?: "w"}_${language.code}_$orbisEnabled"
+        // 1. Direct coordinate detection (instant offline & online)
+        GeoMath.parseCoordinates(trimmed)?.let { coord ->
+            val label = if (language == AppLanguage.TURKISH) "Koordinat Konumu" else "Coordinate Location"
+            val immediate = PlaceResult(
+                id = "coord_${coord.lat}_${coord.lon}",
+                name = label,
+                address = String.format(Locale.US, "%.5f, %.5f", coord.lat, coord.lon),
+                lat = coord.lat,
+                lon = coord.lon,
+                category = "coordinate",
+                distanceMeters = distanceAnchor?.let { GeoMath.distanceMeters(it, coord) },
+                isOffline = !isOnline
+            )
+            send(SearchProgressBatch(listOf(immediate), isComplete = !isOnline))
+            if (isOnline) {
+                val reverse = withTimeoutOrNull(2500L) { reverseGeocode(coord.lat, coord.lon, language) }
+                send(
+                    SearchProgressBatch(
+                        results = listOf(
+                            immediate.copy(
+                                name = reverse?.name ?: label,
+                                address = reverse?.address ?: immediate.address
+                            )
+                        ),
+                        isComplete = true
+                    )
+                )
+            }
+            return@channelFlow
+        }
+
+        // 2. Immediate local Room offline POI emission (never blocked by slow/broken online APIs!)
+        val offlineMatches = withContext(Dispatchers.IO) {
+            queryLocalOfflinePois(trimmed, distanceAnchor, limit = 60)
+        }
+        if (offlineMatches.isNotEmpty() || !isOnline) {
+            send(SearchProgressBatch(offlineMatches, isComplete = !isOnline))
+        }
+        if (!isOnline) return@channelFlow
+
+        val foldedLower = foldTurkish(trimmed)
+        val cacheKey = "${foldedLower}_${biasPoint?.let { "${(it.lat * 20).toInt()}_${(it.lon * 20).toInt()}" } ?: "w"}_${language.code}"
         searchCache[cacheKey]?.let { (ts, cached) ->
             if (System.currentTimeMillis() - ts < cacheTtlMs) {
-                return@withContext rankAndDedupe(trimmed, distanceAnchor, cached, offlineMatches)
+                val merged = rankAndDedupe(trimmed, distanceAnchor, cached, offlineMatches)
+                send(SearchProgressBatch(merged, isComplete = true))
+                return@channelFlow
             }
         }
 
@@ -144,63 +208,129 @@ class SearchRepository(
             else -> null
         }
 
-        // 3. Automatic widest-coverage parallel fan-out (Overture 1.9M+ TR + TomTom Orbis / Google Places Proxy + ArcGIS + Photon + Nominatim + Overpass + Wikipedia)
-        val combinedOnline = coroutineScope {
-            val overtureDef = async {
-                if (trimmed.length >= 2) {
-                    withTimeoutOrNull(5200L) {
+        val mergeMutex = Mutex()
+        val accumulatedOnline = ArrayList<PlaceResult>()
+        val attemptedCount = AtomicInteger(0)
+        val succeededCount = AtomicInteger(0)
+        var lastEmitMs = 0L
+
+        suspend fun publishIfUseful(newHits: List<PlaceResult>) {
+            if (newHits.isEmpty()) return
+            val ranked = mergeMutex.withLock {
+                accumulatedOnline.addAll(newHits)
+                val now = System.currentTimeMillis()
+                if (now - lastEmitMs < 150L) return
+                lastEmitMs = now
+                rankAndDedupe(trimmed, distanceAnchor, accumulatedOnline.toList(), offlineMatches)
+            }
+            send(SearchProgressBatch(ranked, isComplete = false))
+        }
+
+        // 3. Concurrent providers with strict per-provider timeouts & non-blocking proxy check
+        coroutineScope {
+            if (trimmed.length >= 2) {
+                launch(Dispatchers.IO) {
+                    attemptedCount.incrementAndGet()
+                    val hits = withTimeoutOrNull(4200L) {
                         runCatching { queryOvertureTurkeyPlaces(trimmed, distanceAnchor, queryGeoHint) }
+                            .onSuccess { succeededCount.incrementAndGet() }
                             .getOrDefault(emptyList())
                     }.orEmpty()
-                } else emptyList()
+                    publishIfUseful(hits)
+                }
             }
-            val tomtomDef = async {
-                if (orbisEnabled) {
-                    runCatching { queryProxyOrbisSearch(trimmed, queryGeoHint?.center ?: biasPoint, distanceAnchor, language) }
+
+            launch(Dispatchers.IO) {
+                val cfg = withTimeoutOrNull(2200L) { proxyClient.refreshConfig(force = false) }
+                if (cfg != null && !cfg.maintenanceMode && cfg.features.orbisSearch) {
+                    attemptedCount.incrementAndGet()
+                    val hits = withTimeoutOrNull(3200L) {
+                        runCatching { queryProxyOrbisSearch(trimmed, queryGeoHint?.center ?: biasPoint, distanceAnchor, language) }
+                            .onSuccess { succeededCount.incrementAndGet() }
+                            .getOrDefault(emptyList())
+                    }.orEmpty()
+                    publishIfUseful(hits)
+                }
+            }
+
+            launch(Dispatchers.IO) {
+                attemptedCount.incrementAndGet()
+                val hits = withTimeoutOrNull(3800L) {
+                    runCatching { queryArcGisTriplePass(trimmed, biasPoint, secondaryMapBias, distanceAnchor) }
+                        .onSuccess { succeededCount.incrementAndGet() }
                         .getOrDefault(emptyList())
-                } else emptyList()
+                }.orEmpty()
+                publishIfUseful(hits)
             }
-            val arcgisDef = async {
-                runCatching {
-                    queryArcGisTriplePass(trimmed, biasPoint, secondaryMapBias, distanceAnchor)
-                }.getOrDefault(emptyList())
+
+            launch(Dispatchers.IO) {
+                attemptedCount.incrementAndGet()
+                val hits = withTimeoutOrNull(3000L) {
+                    runCatching { queryPhoton(trimmed, queryGeoHint?.center ?: biasPoint, distanceAnchor) }
+                        .onSuccess { succeededCount.incrementAndGet() }
+                        .getOrDefault(emptyList())
+                }.orEmpty()
+                publishIfUseful(hits)
             }
-            val photonDef = async {
-                runCatching { queryPhoton(trimmed, queryGeoHint?.center ?: biasPoint, distanceAnchor) }
-                    .getOrDefault(emptyList())
+
+            launch(Dispatchers.IO) {
+                attemptedCount.incrementAndGet()
+                val hits = withTimeoutOrNull(3800L) {
+                    runCatching { queryNominatimSmart(trimmed, queryGeoHint?.center ?: biasPoint, distanceAnchor, language) }
+                        .onSuccess { succeededCount.incrementAndGet() }
+                        .getOrDefault(emptyList())
+                }.orEmpty()
+                publishIfUseful(hits)
             }
-            val nominatimDef = async {
-                runCatching { queryNominatimSmart(trimmed, queryGeoHint?.center ?: biasPoint, distanceAnchor, language) }
-                    .getOrDefault(emptyList())
-            }
-            val overpassDef = async {
-                val overpassCenter = queryGeoHint?.center ?: mapCenter ?: near
-                if (trimmed.length >= 3 && overpassCenter != null) {
-                    withTimeoutOrNull(4800L) {
+
+            val overpassCenter = queryGeoHint?.center ?: mapCenter ?: near
+            if (trimmed.length >= 3 && overpassCenter != null) {
+                launch(Dispatchers.IO) {
+                    attemptedCount.incrementAndGet()
+                    val hits = withTimeoutOrNull(4000L) {
                         runCatching { queryOverpassByName(trimmed, overpassCenter, distanceAnchor, 45_000) }
+                            .onSuccess { succeededCount.incrementAndGet() }
                             .getOrDefault(emptyList())
                     }.orEmpty()
-                } else emptyList()
+                    publishIfUseful(hits)
+                }
             }
-            val wikiDef = async {
-                if (trimmed.length >= 3) {
-                    withTimeoutOrNull(3200L) {
+
+            if (trimmed.length >= 3) {
+                launch(Dispatchers.IO) {
+                    attemptedCount.incrementAndGet()
+                    val hits = withTimeoutOrNull(2800L) {
                         runCatching { queryWikipediaGeosearch(trimmed, distanceAnchor, language) }
+                            .onSuccess { succeededCount.incrementAndGet() }
                             .getOrDefault(emptyList())
                     }.orEmpty()
-                } else emptyList()
+                    publishIfUseful(hits)
+                }
             }
-
-            listOf(overtureDef, tomtomDef, arcgisDef, photonDef, nominatimDef, overpassDef, wikiDef)
-                .awaitAll()
-                .flatten()
         }
 
-        val ranked = rankAndDedupe(trimmed, distanceAnchor, combinedOnline, offlineMatches)
-        if (ranked.isNotEmpty()) {
-            searchCache[cacheKey] = System.currentTimeMillis() to ranked
+        val finalRanked = mergeMutex.withLock {
+            rankAndDedupe(trimmed, distanceAnchor, accumulatedOnline.toList(), offlineMatches)
         }
-        ranked
+        if (finalRanked.isNotEmpty()) {
+            searchCache[cacheKey] = System.currentTimeMillis() to finalRanked
+        }
+        val hadOnlineError = attemptedCount.get() > 0 && succeededCount.get() == 0
+        send(SearchProgressBatch(finalRanked, isComplete = true, hadOnlineError = hadOnlineError))
+    }
+
+    suspend fun search(
+        query: String,
+        near: GeoPoint?,
+        language: AppLanguage,
+        isOnline: Boolean,
+        mapCenter: GeoPoint? = null
+    ): List<PlaceResult> {
+        var latest = emptyList<PlaceResult>()
+        searchProgressive(query, near, language, isOnline, mapCenter).collect { batch ->
+            latest = batch.results
+        }
+        return latest
     }
 
     /**
@@ -887,22 +1017,7 @@ class SearchRepository(
         radiusMeters: Int = 4000,
         isOnline: Boolean
     ): List<PlaceResult> = withContext(Dispatchers.IO) {
-        val offlinePois = dao.searchOfflinePois(category.osmValue, 25)
-            .map {
-                PlaceResult(
-                    id = it.id,
-                    name = it.name,
-                    address = it.address,
-                    lat = it.lat,
-                    lon = it.lon,
-                    category = it.category,
-                    openingHours = it.openingHours,
-                    phone = it.phone,
-                    website = it.website,
-                    distanceMeters = GeoMath.distanceMeters(center.lat, center.lon, it.lat, it.lon),
-                    isOffline = true
-                )
-            }
+        val offlinePois = queryLocalOfflinePois(category.osmValue, center, limit = 60)
             .filter { (it.distanceMeters ?: Double.MAX_VALUE) <= radiusMeters * 2.0 }
             .sortedBy { it.distanceMeters ?: Double.MAX_VALUE }
 
@@ -916,14 +1031,16 @@ class SearchRepository(
         // Parallel nearby lookup: TomTom Orbis + Overpass + ArcGIS POI for rich instant map pins!
         val combined = coroutineScope {
             val orbisDef = async {
-                val cfg = proxyClient.refreshConfig(force = false)
-                if (!cfg.maintenanceMode && cfg.features.orbisSearch) {
-                    runCatching {
-                        val url = proxyClient.getNearbyUrl(category.searchQueryTr, center.lat, center.lon, radiusMeters, "tr-TR")
-                        val (code, body) = proxyClient.executeGet(url)
-                        if (code in 200..299) parseTomTomSearchResults(body, center) else emptyList()
-                    }.getOrDefault(emptyList())
-                } else emptyList()
+                withTimeoutOrNull(3200L) {
+                    val cfg = proxyClient.refreshConfig(force = false)
+                    if (!cfg.maintenanceMode && cfg.features.orbisSearch) {
+                        runCatching {
+                            val url = proxyClient.getNearbyUrl(category.searchQueryTr, center.lat, center.lon, radiusMeters, "tr-TR")
+                            val (code, body) = proxyClient.executeGetCancellable(url)
+                            if (code in 200..299) parseTomTomSearchResults(body, center) else emptyList()
+                        }.getOrDefault(emptyList())
+                    } else emptyList()
+                }.orEmpty()
             }
             val overpassDef = async {
                 withTimeoutOrNull(4500L) {

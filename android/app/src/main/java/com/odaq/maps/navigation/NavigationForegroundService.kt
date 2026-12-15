@@ -10,34 +10,35 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
-import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import com.odaq.maps.MainActivity
+import com.odaq.maps.OdaqMapsApplication
 import com.odaq.maps.R
 
 /**
- * Foreground Service keeping GPS tracking, Bluetooth/device voice guidance, lock-screen turn card,
+ * F21: Foreground Service keeping GPS tracking, Bluetooth/device voice guidance, lock-screen turn card,
  * and Android Live Updates / Samsung One UI Now Bar compatible ongoing status active in background.
+ * - Uses START_NOT_STICKY and terminates cleanly if restarted without an active trip.
+ * - ACTION_STOP directly ends the Application-scoped NavigationSessionController even when Activity is destroyed.
+ * - Does not hold an unconditional 6-hour PARTIAL_WAKE_LOCK (FOREGROUND_SERVICE_TYPE_LOCATION manages location delivery).
  */
 class NavigationForegroundService : Service() {
-
-    private var wakeLock: PowerManager.WakeLock? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
         createChannel()
-        val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
-        wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ODAQMaps::NavWakeLock").apply {
-            setReferenceCounted(false)
-            acquire(6 * 60 * 60 * 1000L) // max 6h safety timeout
-        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val app = application as? OdaqMapsApplication
         when (intent?.action) {
             ACTION_STOP -> {
+                app?.navigationSession?.terminateSession(
+                    reason = "notification_stop",
+                    stopLocationCompletely = true
+                )
                 sendBroadcast(Intent(BROADCAST_STOP_NAV).setPackage(packageName))
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
@@ -46,19 +47,34 @@ class NavigationForegroundService : Service() {
             ACTION_UPDATE -> {
                 val title = intent.getStringExtra(EXTRA_INSTRUCTION) ?: getString(R.string.nav_notification_title)
                 val subtitle = intent.getStringExtra(EXTRA_SUBTITLE).orEmpty()
-                val notification = buildNotification(title, subtitle)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    startForeground(
-                        NOTIFICATION_ID,
-                        notification,
-                        ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
-                    )
+                promoteToForeground(buildNotification(title, subtitle))
+                return START_NOT_STICKY
+            }
+            else -> {
+                // Process restart with null/unknown intent: restore notification if an active trip exists, else stop cleanly
+                val trip = app?.navigationSession?.activeTrip?.value
+                if (trip != null) {
+                    val instruction = trip.route.maneuvers.getOrNull(trip.currentManeuverIndex)?.instruction
+                        ?: getString(R.string.nav_notification_title)
+                    promoteToForeground(buildNotification(instruction, trip.destination.name))
                 } else {
-                    startForeground(NOTIFICATION_ID, notification)
+                    stopSelf()
                 }
+                return START_NOT_STICKY
             }
         }
-        return START_STICKY
+    }
+
+    private fun promoteToForeground(notification: Notification) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(
+                NOTIFICATION_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+            )
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
     }
 
     private fun buildNotification(title: String, subtitle: String): Notification {
@@ -88,7 +104,7 @@ class NavigationForegroundService : Service() {
             .setShowWhen(false)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC) // Visible on lock screen
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_NAVIGATION)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
@@ -120,13 +136,6 @@ class NavigationForegroundService : Service() {
         }
     }
 
-    override fun onDestroy() {
-        runCatching {
-            if (wakeLock?.isHeld == true) wakeLock?.release()
-        }
-        super.onDestroy()
-    }
-
     companion object {
         const val CHANNEL_ID = "odaq_active_navigation"
         const val NOTIFICATION_ID = 4201
@@ -142,15 +151,19 @@ class NavigationForegroundService : Service() {
                 putExtra(EXTRA_INSTRUCTION, instruction)
                 putExtra(EXTRA_SUBTITLE, subtitle)
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(intent)
-            } else {
-                context.startService(intent)
+            runCatching {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    context.startForegroundService(intent)
+                } else {
+                    context.startService(intent)
+                }
             }
         }
 
         fun stopService(context: Context) {
-            context.stopService(Intent(context, NavigationForegroundService::class.java))
+            runCatching {
+                context.stopService(Intent(context, NavigationForegroundService::class.java))
+            }
         }
     }
 }

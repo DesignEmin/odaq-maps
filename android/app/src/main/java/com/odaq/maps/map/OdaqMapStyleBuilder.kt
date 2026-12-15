@@ -209,7 +209,7 @@ object OdaqMapStyleBuilder {
               "source": "openmaptiles",
               "source-layer": "building",
               "minzoom": 13,
-              "maxzoom": 14.5,
+              "maxzoom": 15.0,
               "paint": {
                 "fill-color": "$building2d",
                 "fill-outline-color": "$building2dOutline"
@@ -220,12 +220,12 @@ object OdaqMapStyleBuilder {
               "type": "fill-extrusion",
               "source": "openmaptiles",
               "source-layer": "building",
-              "minzoom": 13.8,
+              "minzoom": 14.5,
               "paint": {
                 "fill-extrusion-color": "$building3d",
-                "fill-extrusion-height": ["coalesce", ["get", "render_height"], 11],
+                "fill-extrusion-height": ["min", ["coalesce", ["get", "render_height"], 10], 42],
                 "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0],
-                "fill-extrusion-opacity": 0.90,
+                "fill-extrusion-opacity": 0.62,
                 "fill-extrusion-vertical-gradient": true
               }
             },

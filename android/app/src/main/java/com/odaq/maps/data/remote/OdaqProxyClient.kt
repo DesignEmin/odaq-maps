@@ -7,13 +7,22 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
+import java.io.IOException
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 @Serializable
 data class RemoteFeatureFlags(
@@ -37,7 +46,8 @@ data class RemoteProxyConfig(
 /**
  * Secure HTTPS client for the server-side ODAQ TomTom Orbis Proxy.
  * - Zero API keys stored in the Android app.
- * - Dynamically syncs feature flags, maintenance mode, and key availability from ODAQ ADMIN.
+ * - F23: Sends X-ODAQ-Device-ID / X-ODAQ-Device-Type ONLY when user opts into anonymous usage metrics.
+ * - F17: Failure-backoff config refresh & cancellable OkHttp requests prevent proxy outages from stalling search.
  */
 class OdaqProxyClient(
     context: Context,
@@ -47,41 +57,51 @@ class OdaqProxyClient(
     private val baseUrl: String = BuildConfig.ODAQ_PROXY_BASE_URL.trimEnd('/')
     private val deviceType: String = if (context.resources.configuration.smallestScreenWidthDp >= 600) "tablet" else "phone"
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
+    private val configMutex = Mutex()
 
     private val client: OkHttpClient = httpClient.newBuilder()
-        .connectTimeout(6, TimeUnit.SECONDS)
-        .readTimeout(10, TimeUnit.SECONDS)
+        .connectTimeout(5, TimeUnit.SECONDS)
+        .readTimeout(8, TimeUnit.SECONDS)
         .build()
 
     private val _remoteConfig = MutableStateFlow(RemoteProxyConfig())
     val remoteConfig: StateFlow<RemoteProxyConfig> = _remoteConfig.asStateFlow()
 
-    private var lastConfigFetchMs = 0L
+    @Volatile
+    private var lastConfigAttemptMs = 0L
 
     fun buildRequest(url: String): Request {
-        return Request.Builder()
+        val builder = Request.Builder()
             .url(url)
             .header("User-Agent", BuildConfig.APP_USER_AGENT)
-            .header("X-ODAQ-Device-ID", prefs.anonymousDeviceId)
-            .header("X-ODAQ-Device-Type", deviceType)
-            .build()
+        // F23: Respect user opt-in preference for anonymous device metrics
+        if (prefs.anonymousTelemetryEnabled) {
+            builder.header("X-ODAQ-Device-ID", prefs.anonymousDeviceId)
+            builder.header("X-ODAQ-Device-Type", deviceType)
+        }
+        return builder.build()
     }
 
     suspend fun refreshConfig(force: Boolean = false): RemoteProxyConfig = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
-        if (!force && now - lastConfigFetchMs < 60_000L) {
+        if (!force && now - lastConfigAttemptMs < 60_000L) {
             return@withContext _remoteConfig.value
         }
-        runCatching {
-            val req = buildRequest("$baseUrl/v1/config")
-            client.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) return@withContext _remoteConfig.value
-                val parsed = json.decodeFromString<RemoteProxyConfig>(resp.body?.string().orEmpty())
-                lastConfigFetchMs = now
+        configMutex.withLock {
+            val lockedNow = System.currentTimeMillis()
+            if (!force && lockedNow - lastConfigAttemptMs < 60_000L) {
+                return@withLock _remoteConfig.value
+            }
+            // F17: Record attempt timestamp even on failure so unreachable proxy backs off for 60s
+            lastConfigAttemptMs = lockedNow
+            runCatching {
+                val (code, body) = executeGetCancellable("$baseUrl/v1/config")
+                if (code !in 200..299 || body.isBlank()) return@withLock _remoteConfig.value
+                val parsed = json.decodeFromString<RemoteProxyConfig>(body)
                 _remoteConfig.value = parsed
                 parsed
-            }
-        }.getOrElse { _remoteConfig.value }
+            }.getOrElse { _remoteConfig.value }
+        }
     }
 
     fun getTrafficTileUrlTemplate(): String? {
@@ -135,6 +155,25 @@ class OdaqProxyClient(
             .addQueryParameter("radius", radius.toString())
             .addQueryParameter("lang", langTag)
             .build().toString()
+    }
+
+    suspend fun executeGetCancellable(url: String): Pair<Int, String> {
+        val call = client.newCall(buildRequest(url))
+        return suspendCancellableCoroutine { cont ->
+            cont.invokeOnCancellation { call.cancel() }
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    if (cont.isActive) cont.resumeWithException(e)
+                }
+
+                override fun onResponse(call: Call, response: Response) {
+                    response.use { resp ->
+                        val body = runCatching { resp.body?.string().orEmpty() }.getOrDefault("")
+                        if (cont.isActive) cont.resume(resp.code to body)
+                    }
+                }
+            })
+        }
     }
 
     fun executeGet(url: String): Pair<Int, String> {

@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
-    <exclude domain="sharedpref" path="odaq_secure_prefs.xml" />
+    <exclude domain="sharedpref" path="odaq_maps_prefs.xml" />
+    <exclude domain="database" path="odaq_maps.db" />
+    <exclude domain="database" path="odaq_maps.db-wal" />
+    <exclude domain="database" path="odaq_maps.db-shm" />
 </full-backup-content>

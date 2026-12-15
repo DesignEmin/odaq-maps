@@ -38,9 +38,11 @@ import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.GpsFixed
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.LocationOff
+import androidx.compose.material.icons.rounded.LocalParking
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MyLocation
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -48,6 +50,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -55,6 +58,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -62,7 +69,9 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
@@ -71,6 +80,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import com.odaq.maps.data.model.AppLanguage
+import com.odaq.maps.data.model.LocationState
 import com.odaq.maps.data.model.MapLayerType
 import com.odaq.maps.data.model.PlaceResult
 import com.odaq.maps.data.model.PoiCategory
@@ -95,6 +105,7 @@ import com.odaq.maps.ui.theme.OdaqColors
 import com.odaq.maps.ui.theme.OdaqMapsTheme
 import com.odaq.maps.ui.theme.resolveIsAmoled
 import com.odaq.maps.ui.theme.resolveIsDark
+import com.odaq.maps.util.GeoMath
 import com.odaq.maps.util.OdaqStrings
 
 @Composable
@@ -102,7 +113,8 @@ fun OdaqMapsScreen(
     viewModel: OdaqViewModel,
     onVoiceSearchRequest: () -> Unit,
     onRequestLocationPermission: () -> Unit = {},
-    onOpenLocationSettings: () -> Unit = {}
+    onOpenLocationSettings: () -> Unit = {},
+    onInstallTtsData: () -> Unit = {}
 ) {
     val state by viewModel.uiState.collectAsState()
     val savedPlaces by viewModel.savedPlaces.collectAsState()
@@ -115,34 +127,74 @@ fun OdaqMapsScreen(
     val isAmoled = resolveIsAmoled(state.themeMode)
     val accentBlue = if (isDark) OdaqColors.OdaqBlueLight else OdaqColors.OdaqBlue
     val config = LocalConfiguration.current
+    val density = LocalDensity.current.density
     val haptic = LocalHapticFeedback.current
     val strings = OdaqStrings.of(state.language)
     val view = LocalView.current
 
-    // Keep system status bar & nav bar icons crisp dark on Light theme and crisp light on Dark/AMOLED theme
+    // Keep system status bar & nav bar icons crisp dark on Light theme and crisp light on Dark/AMOLED/Satellite
+    val lightSystemBars = !isDark && state.effectiveMapLayer != MapLayerType.SATELLITE
     SideEffect {
         val window = (view.context as? Activity)?.window ?: return@SideEffect
         val controller = WindowCompat.getInsetsController(window, view)
-        controller.isAppearanceLightStatusBars = !isDark
-        controller.isAppearanceLightNavigationBars = !isDark
+        controller.isAppearanceLightStatusBars = lightSystemBars
+        controller.isAppearanceLightNavigationBars = lightSystemBars
     }
 
     val isWideScreen = config.screenWidthDp >= 700
     val isActiveNav = state.activeNav != null && state.sheetMode == MainSheetMode.ACTIVE_NAV
     val activeSearchPins = if (state.showSearchPinsOnMap && !isActiveNav) state.searchResults else emptyList()
 
-    val canConsumeBack = state.showMenuSheet ||
+    // Dynamic measured card heights for camera padding/anchor (Visual fix — no hardcoded single-phone padding)
+    var navTopPadPx by remember { mutableIntStateOf(0) }
+    var navBottomPadPx by remember { mutableIntStateOf(0) }
+    var previewTopPadPx by remember { mutableIntStateOf(0) }
+    var previewBottomPadPx by remember { mutableIntStateOf(0) }
+    var showEndNavConfirmDialog by remember { mutableStateOf(false) }
+
+    val effectiveTopPadPx = when {
+        isActiveNav -> navTopPadPx
+        state.sheetMode == MainSheetMode.ROUTE_PREVIEW && !isWideScreen -> previewTopPadPx
+        else -> (80 * density).toInt()
+    }
+    val effectiveBottomPadPx = when {
+        isActiveNav -> navBottomPadPx
+        state.sheetMode == MainSheetMode.ROUTE_PREVIEW && !isWideScreen -> previewBottomPadPx
+        else -> (96 * density).toInt()
+    }
+    val effectiveLeftPadPx = if (isWideScreen && !isActiveNav) (420 * density).toInt() else 0
+
+    val canConsumeBack = state.showManualParkPicker ||
+        state.showMenuSheet ||
         state.showLayersSheet ||
         state.sheetMode != MainSheetMode.EXPLORE ||
         state.showSearchPinsOnMap
     BackHandler(enabled = canConsumeBack) {
-        viewModel.handleBackNavigation()
+        if (isActiveNav && !state.showMenuSheet && !state.showLayersSheet && !state.showManualParkPicker) {
+            if (state.activeNav?.followCamera == false) {
+                viewModel.recenterOnUser()
+            } else {
+                showEndNavConfirmDialog = true
+            }
+        } else {
+            viewModel.handleBackNavigation()
+        }
     }
 
     val startNavWithGpsGuard: (() -> Unit) -> Unit = { startAction ->
-        when {
-            !state.hasLocationPermission -> onRequestLocationPermission()
-            !state.isGpsEnabled -> {
+        when (state.locationState) {
+            LocationState.NO_PERMISSION, LocationState.COARSE_ONLY -> {
+                if (state.locationState == LocationState.COARSE_ONLY) {
+                    viewModel.showBanner(
+                        if (state.language == AppLanguage.TURKISH)
+                            "Adım adım navigasyon için 'Tam Konum' izni verin"
+                        else
+                            "Grant Precise Location permission for turn-by-turn navigation"
+                    )
+                }
+                onRequestLocationPermission()
+            }
+            LocationState.GPS_DISABLED -> {
                 viewModel.showBanner(
                     if (state.language == AppLanguage.TURKISH)
                         "Navigasyon için cihazın konumunu açın"
@@ -156,22 +208,58 @@ fun OdaqMapsScreen(
     }
 
     OdaqMapsTheme(darkTheme = isDark, amoled = isAmoled) {
+        if (showEndNavConfirmDialog) {
+            val tr = state.language == AppLanguage.TURKISH
+            AlertDialog(
+                onDismissRequest = { showEndNavConfirmDialog = false },
+                title = { Text(if (tr) "Navigasyonu Sonlandır?" else "End Navigation?") },
+                text = {
+                    Text(
+                        if (tr)
+                            "Aktif rota rehberliği durdurulsun mu?"
+                        else
+                            "Stop active turn-by-turn guidance?"
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        showEndNavConfirmDialog = false
+                        viewModel.stopActiveNavigation()
+                    }) {
+                        Text(strings.endNavigation, color = OdaqColors.TrafficRed, fontWeight = FontWeight.Bold)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showEndNavConfirmDialog = false }) {
+                        Text(strings.cancelLabel)
+                    }
+                }
+            )
+        }
+
         Box(modifier = Modifier.fillMaxSize()) {
-            // Full-bleed MapLibre Native 3D/2D/Satellite Vector Map with Clickable Pins & Tap-on-POI
+            // Full-bleed MapLibre Native 3D/2D/Satellite Vector Map with dynamic HUD padding & real heading
             OdaqMapCanvas(
                 isDark = isDark,
                 isAmoled = isAmoled,
                 isNavigating = isActiveNav,
-                mapLayer = state.mapLayer,
+                mapLayer = state.effectiveMapLayer,
                 routes = state.routes,
                 selectedRouteIndex = state.selectedRouteIndex,
                 selectedPlace = state.selectedPlace,
                 searchPins = activeSearchPins,
                 gpsFix = state.gpsFix,
+                userHeadingDeg = state.resolvedUserHeadingDeg,
+                isLocationReliable = state.locationState == LocationState.RELIABLE,
+                showTrafficOverlay = state.trafficOverlayEnabled,
+                batterySaverEnabled = state.batterySaverEnabled,
                 incidents = state.trafficState.incidents,
                 trafficTileUrl = viewModel.getTrafficFlowTileUrl(),
                 cameraCommand = state.cameraCommand,
                 cameraBounds = state.cameraBounds,
+                topPaddingPx = effectiveTopPadPx,
+                bottomPaddingPx = effectiveBottomPadPx,
+                leftPaddingPx = effectiveLeftPadPx,
                 onMapLongPress = { lat, lon ->
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     viewModel.onMapLongPress(lat, lon)
@@ -199,17 +287,22 @@ fun OdaqMapsScreen(
                     routes = state.routes,
                     selectedRouteIndex = state.selectedRouteIndex,
                     trafficState = state.trafficState,
+                    locationState = state.locationState,
                     gpsSignalLost = state.gpsSignalLost,
                     isGpsEnabled = state.isGpsEnabled,
                     hasLocationPermission = state.hasLocationPermission,
                     isOnline = state.isOnline,
                     voiceEnabled = state.voiceEnabled,
-                    mapLayer = state.mapLayer,
+                    mapLayer = state.effectiveMapLayer,
                     mapOrientation = state.mapOrientation,
                     distanceUnit = state.distanceUnit,
                     isDark = isDark,
                     language = state.language,
                     isWideScreen = isWideScreen,
+                    onHudHeightsMeasured = { topPx, bottomPx ->
+                        navTopPadPx = topPx
+                        navBottomPadPx = bottomPx
+                    },
                     onSelectRoute = { viewModel.selectRouteIndex(it) },
                     onToggleVoice = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -652,6 +745,7 @@ fun OdaqMapsScreen(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .fillMaxWidth()
+                        .onGloballyPositioned { previewTopPadPx = it.size.height }
                 ) {
                     Box(modifier = Modifier.statusBarsPadding()) {
                         RoutePreviewTopCard(
@@ -680,6 +774,7 @@ fun OdaqMapsScreen(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
+                        .onGloballyPositioned { previewBottomPadPx = it.size.height }
                 ) {
                     Column(modifier = Modifier.navigationBarsPadding()) {
                         SheetDragHandle()
@@ -690,7 +785,8 @@ fun OdaqMapsScreen(
                             onStartNavigation = {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 startNavWithGpsGuard { viewModel.startActiveNavigation() }
-                            }
+                            },
+                            onRetry = { viewModel.retryPreviewRoute() }
                         )
                     }
                 }
@@ -712,17 +808,17 @@ fun OdaqMapsScreen(
                             shape = CircleShape,
                             color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
                             shadowElevation = 4.dp,
-                            modifier = Modifier.size(44.dp)
+                            modifier = Modifier.size(48.dp)
                         ) {
                             IconButton(onClick = { viewModel.setShowLayersSheet(!state.showLayersSheet) }) {
-                                Icon(Icons.Rounded.Layers, contentDescription = strings.mapTypeTitle, tint = if (state.showLayersSheet) accentBlue else MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(20.dp))
+                                Icon(Icons.Rounded.Layers, contentDescription = strings.mapTypeTitle, tint = if (state.showLayersSheet) accentBlue else MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(21.dp))
                             }
                         }
                         Surface(
                             shape = CircleShape,
                             color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
                             shadowElevation = 4.dp,
-                            modifier = Modifier.size(44.dp)
+                            modifier = Modifier.size(48.dp)
                         ) {
                             IconButton(
                                 onClick = {
@@ -733,7 +829,7 @@ fun OdaqMapsScreen(
                                     }
                                 }
                             ) {
-                                Icon(Icons.Rounded.MyLocation, contentDescription = "GPS", tint = accentBlue, modifier = Modifier.size(20.dp))
+                                Icon(Icons.Rounded.MyLocation, contentDescription = "GPS", tint = accentBlue, modifier = Modifier.size(21.dp))
                             }
                         }
                     }
@@ -747,7 +843,7 @@ fun OdaqMapsScreen(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
                             .statusBarsPadding()
-                            .padding(top = 14.dp, end = 68.dp)
+                            .padding(top = 14.dp, end = 72.dp)
                             .width(340.dp)
                     ) {
                         MapLayersSheet(
@@ -786,13 +882,17 @@ fun OdaqMapsScreen(
                                 onOpenOffline = { viewModel.openSheet(MainSheetMode.OFFLINE_MAPS) },
                                 onOpenSavedHub = { viewModel.openSheet(MainSheetMode.SAVED_HUB) },
                                 onOpenSettings = { viewModel.openSheet(MainSheetMode.SETTINGS) },
-                                onCloseSearch = { viewModel.closeSearchToExplore() }
+                                onCloseSearch = { viewModel.closeSearchToExplore() },
+                                onAddStopAlongRoute = { place -> viewModel.addStopToRoute(place) }
                             )
                         }
                         MainSheetMode.PLACE_DETAIL -> {
                             val place = state.selectedPlace
                             if (place != null) {
-                                val isFav = savedPlaces.any { it.id == place.id && it.type == "FAVORITE" }
+                                val isFav = savedPlaces.any {
+                                    it.type == "FAVORITE" &&
+                                        (it.id == place.id || GeoMath.distanceMeters(it.lat, it.lon, place.lat, place.lon) < 25.0)
+                                }
                                 PlaceDetailPanel(
                                     place = place,
                                     isFavorite = isFav,
@@ -810,6 +910,7 @@ fun OdaqMapsScreen(
                                     onSaveCustomName = { customName -> viewModel.saveCustomNamedPlace(place, customName) },
                                     onSetHome = { viewModel.saveHomeOrWork(place, "HOME") },
                                     onSetWork = { viewModel.saveHomeOrWork(place, "WORK") },
+                                    onSetParkedCar = { viewModel.saveParkedCarAtPlace(place) },
                                     onClose = { viewModel.closePlaceDetail() }
                                 )
                             }
@@ -835,7 +936,8 @@ fun OdaqMapsScreen(
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                     startNavWithGpsGuard { viewModel.startActiveNavigation() }
                                 },
-                                onBack = { viewModel.handleBackNavigation() }
+                                onBack = { viewModel.handleBackNavigation() },
+                                onRetry = { viewModel.retryPreviewRoute() }
                             )
                         }
                         MainSheetMode.OFFLINE_MAPS -> {
@@ -844,6 +946,7 @@ fun OdaqMapsScreen(
                                 isOnline = state.isOnline,
                                 language = state.language,
                                 onDownload = { spec, ratio -> viewModel.downloadOfflineRegion(spec, ratio) },
+                                onCancelDownload = { regionId -> viewModel.cancelOfflineRegionDownload(regionId) },
                                 onDelete = { viewModel.deleteOfflineRegion(it) },
                                 onBack = { viewModel.handleBackNavigation() }
                             )
@@ -861,11 +964,17 @@ fun OdaqMapsScreen(
                                         addToRecents = false
                                     )
                                 },
+                                onRenameSavedPlace = { id, type, newName ->
+                                    viewModel.renameSavedPlace(id, type, newName)
+                                },
+                                onDeleteSavedPlace = { id, type ->
+                                    viewModel.deleteSavedPlace(id, type)
+                                },
                                 onOpenFavoriteRoute = { fr ->
-                                    viewModel.calculateRouteTo(
-                                        destination = PlaceResult("fr_d_${fr.id}", fr.destName, "", fr.destLat, fr.destLon),
-                                        customOrigin = PlaceResult("fr_o_${fr.id}", fr.originName, "", fr.originLat, fr.originLon)
-                                    )
+                                    viewModel.openFavoriteRoute(fr)
+                                },
+                                onRenameFavoriteRoute = { id, title ->
+                                    viewModel.renameFavoriteRoute(id, title)
                                 },
                                 onDeleteFavoriteRoute = { viewModel.deleteFavoriteRoute(it) },
                                 onSaveParkedCar = { viewModel.saveParkedCarAtCurrentLocation() },
@@ -880,14 +989,21 @@ fun OdaqMapsScreen(
                                 onLayerChange = { viewModel.setMapLayer(it) },
                                 onDistanceUnitChange = { viewModel.setDistanceUnit(it) },
                                 onTrafficToggle = { viewModel.setTrafficOverlayEnabled(it) },
+                                onTrafficRoutingToggle = { viewModel.setTrafficRoutingEnabled(it) },
                                 onVoiceToggle = { viewModel.setVoiceEnabled(it) },
+                                onInstallTtsData = onInstallTtsData,
                                 onSpeedAlertToggle = { viewModel.setSpeedAlertsEnabled(it) },
                                 onBatterySaverToggle = { viewModel.setBatterySaverEnabled(it) },
                                 onHistoryToggle = { viewModel.setLocationHistoryEnabled(it) },
+                                onAnonymousTelemetryToggle = { viewModel.setAnonymousTelemetryEnabled(it) },
+                                onResetDeviceId = { viewModel.resetAnonymousDeviceIdentifier() },
                                 onOpenOffline = { viewModel.openSheet(MainSheetMode.OFFLINE_MAPS) },
                                 onOpenSavedHub = { viewModel.openSheet(MainSheetMode.SAVED_HUB) },
                                 onCheckUpdates = { viewModel.checkForUpdates() },
                                 onInstallUpdate = { viewModel.installAvailableUpdate() },
+                                onCancelUpdate = { viewModel.cancelUpdateDownload() },
+                                onClearHistory = { alsoDisable -> viewModel.clearHistoryData(alsoDisable) },
+                                onFullReset = { viewModel.performFullReset() },
                                 onClearData = { viewModel.clearAllLocalData() },
                                 onBack = { viewModel.handleBackNavigation() }
                             )
@@ -898,7 +1014,6 @@ fun OdaqMapsScreen(
 
                 when {
                     isPhoneFullSearch -> {
-                        // Clean full-screen calm search surface (exactly like Google Maps, zero distracting map bleed)
                         Surface(
                             color = MaterialTheme.colorScheme.background,
                             modifier = Modifier.fillMaxSize()
@@ -932,7 +1047,6 @@ fun OdaqMapsScreen(
                         }
                     }
                     else -> {
-                        // Clean docked bottom sheet (Google Maps style, flush bottom, soft rounded top)
                         Surface(
                             shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
                             color = MaterialTheme.colorScheme.surface,
@@ -950,6 +1064,74 @@ fun OdaqMapsScreen(
                             ) {
                                 SheetDragHandle()
                                 sheetContent()
+                            }
+                        }
+                    }
+                }
+            }
+
+            // F14: Explicit Manual Parked Car Picker Overlay (shown ONLY when reliable GPS is unavailable!)
+            if (state.showManualParkPicker) {
+                val tr = state.language == AppLanguage.TURKISH
+                // Center crosshair pin indicating exact map point to save
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(OdaqColors.OdaqBlue.copy(alpha = 0.22f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.LocalParking,
+                        contentDescription = strings.parkedCar,
+                        tint = OdaqColors.OdaqBlue,
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    shadowElevation = 14.dp,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .navigationBarsPadding()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = if (tr) "Park Noktasını Elle Seçin" else "Select Parked Car Manually",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 16.sp
+                        )
+                        Text(
+                            text = if (tr)
+                                "Güvenilir GPS konumu bulunamadı. Haritayı aracınızın bulunduğu noktaya kaydırıp onaylayın."
+                            else
+                                "No reliable GPS fix available. Pan the map to your parked spot and confirm.",
+                            fontSize = 12.5.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                            OutlinedButton(
+                                onClick = { viewModel.dismissManualParkPicker() },
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(strings.cancelLabel)
+                            }
+                            Button(
+                                onClick = { viewModel.confirmManualParkedCar() },
+                                colors = ButtonDefaults.buttonColors(containerColor = OdaqColors.OdaqBlue, contentColor = Color.White),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.weight(1.3f)
+                            ) {
+                                Text(if (tr) "Bu Noktayı Kaydet" else "Save This Spot", fontWeight = FontWeight.Bold)
                             }
                         }
                     }

@@ -1,7 +1,6 @@
 package com.odaq.maps.data.remote
 
 import com.odaq.maps.BuildConfig
-import com.odaq.maps.data.local.OdaqPreferences
 import com.odaq.maps.data.model.AppLanguage
 import com.odaq.maps.data.model.GeoPoint
 import com.odaq.maps.data.model.LaneGuidance
@@ -9,17 +8,19 @@ import com.odaq.maps.data.model.NavigationRoute
 import com.odaq.maps.data.model.PlaceResult
 import com.odaq.maps.data.model.RouteManeuver
 import com.odaq.maps.data.model.RouteOptions
+import com.odaq.maps.data.model.RouteTrafficFreshness
 import com.odaq.maps.data.model.TrafficDelaySegment
 import com.odaq.maps.data.model.TrafficSeverity
 import com.odaq.maps.data.model.TransportMode
 import com.odaq.maps.data.offline.OfflineRouterEngine
 import com.odaq.maps.util.GeoMath
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.doubleOrNull
@@ -28,12 +29,17 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
+import java.io.IOException
 import java.util.Locale
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 class RoutingRepository(
     private val httpClient: OkHttpClient,
@@ -45,9 +51,9 @@ class RoutingRepository(
 
     /**
      * Calculates primary + alternative routes:
-     * 1. If online + ODAQ Proxy TomTom Orbis Routing active + traffic enabled -> TomTom Orbis Traffic-Aware Routing.
+     * 1. If online + ODAQ Proxy TomTom Orbis Routing active + options.useLiveTraffic -> TomTom Orbis Traffic-Aware Routing.
      * 2. Otherwise if online -> Valhalla FOSSGIS Open-Source Turn-by-Turn Engine (native Turkish & English).
-     * 3. If offline -> On-device ODAQ Offline A* Road Graph Router.
+     * 3. If offline (or online failure) -> On-device ODAQ Offline Router across full ordered waypoints (F09).
      */
     suspend fun calculateRoutes(
         waypoints: List<PlaceResult>,
@@ -56,18 +62,18 @@ class RoutingRepository(
         isOnline: Boolean
     ): List<NavigationRoute> = withContext(Dispatchers.IO) {
         if (waypoints.size < 2) return@withContext emptyList()
+        val geoWaypoints = waypoints.map { GeoPoint(it.lat, it.lon) }
 
         if (!isOnline) {
             val offline = offlineRouter.computeOfflineRoute(
-                origin = GeoPoint(waypoints.first().lat, waypoints.first().lon),
-                destination = GeoPoint(waypoints.last().lat, waypoints.last().lon),
+                waypoints = geoWaypoints,
                 options = options,
                 language = language
             )
             return@withContext listOfNotNull(offline?.copy(waypoints = waypoints))
         }
 
-        // 1. Try server-proxied TomTom Orbis live traffic-aware routing (zero client API key!)
+        // 1. Try server-proxied TomTom Orbis live traffic-aware routing (independent of map traffic overlay! F11)
         val cfg = proxyClient.refreshConfig(force = false)
         if (options.useLiveTraffic && !cfg.maintenanceMode && cfg.features.orbisRouting) {
             val tomTomRoutes = runCatching {
@@ -87,17 +93,35 @@ class RoutingRepository(
             return@withContext valhallaRoutes.map { it.copy(waypoints = waypoints) }
         }
 
-        // 3. Fallback to offline router if remote APIs are temporarily unreachable
+        // 3. Fallback to verified offline router if remote APIs are temporarily unreachable
         val fallback = offlineRouter.computeOfflineRoute(
-            origin = GeoPoint(waypoints.first().lat, waypoints.first().lon),
-            destination = GeoPoint(waypoints.last().lat, waypoints.last().lon),
+            waypoints = geoWaypoints,
             options = options,
             language = language
         )
         listOfNotNull(fallback?.copy(waypoints = waypoints))
     }
 
-    private fun fetchValhallaRoutes(
+    private suspend fun executeCancellable(req: Request): Pair<Int, String> {
+        val call = httpClient.newCall(req)
+        return suspendCancellableCoroutine { cont ->
+            cont.invokeOnCancellation { call.cancel() }
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    if (cont.isActive) cont.resumeWithException(e)
+                }
+
+                override fun onResponse(call: Call, response: Response) {
+                    response.use { resp ->
+                        val body = runCatching { resp.body?.string().orEmpty() }.getOrDefault("")
+                        if (cont.isActive) cont.resume(resp.code to body)
+                    }
+                }
+            })
+        }
+    }
+
+    private suspend fun fetchValhallaRoutes(
         waypoints: List<PlaceResult>,
         options: RouteOptions,
         language: AppLanguage
@@ -140,29 +164,33 @@ class RoutingRepository(
             .post(payload.toString().toRequestBody(jsonMediaType))
             .build()
 
-        httpClient.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) return emptyList()
-            val raw = resp.body?.string().orEmpty()
-            val root = json.parseToJsonElement(raw).jsonObject
-            val routes = ArrayList<NavigationRoute>()
+        val (code, raw) = executeCancellable(req)
+        if (code !in 200..299 || raw.isBlank()) return emptyList()
+        return parseValhallaResponse(raw, language)
+    }
 
-            root["trip"]?.jsonObject?.let { trip ->
-                parseValhallaTrip(trip, "valhalla_primary", 0, language)?.let { routes.add(it) }
-            }
-            root["alternates"]?.jsonArray?.forEachIndexed { idx, alt ->
-                alt.jsonObject["trip"]?.jsonObject?.let { altTrip ->
-                    parseValhallaTrip(altTrip, "valhalla_alt_$idx", idx + 1, language)?.let { routes.add(it) }
-                }
-            }
-            return routes
+    internal fun parseValhallaResponse(raw: String, language: AppLanguage): List<NavigationRoute> {
+        val root = json.parseToJsonElement(raw).jsonObject
+        val routes = ArrayList<NavigationRoute>()
+        val now = System.currentTimeMillis()
+
+        root["trip"]?.jsonObject?.let { trip ->
+            parseValhallaTrip(trip, "valhalla_primary_$now", 0, language, now)?.let { routes.add(it) }
         }
+        root["alternates"]?.jsonArray?.forEachIndexed { idx, alt ->
+            alt.jsonObject["trip"]?.jsonObject?.let { altTrip ->
+                parseValhallaTrip(altTrip, "valhalla_alt_${idx}_$now", idx + 1, language, now)?.let { routes.add(it) }
+            }
+        }
+        return routes
     }
 
     private fun parseValhallaTrip(
         trip: JsonObject,
         id: String,
         altIndex: Int,
-        language: AppLanguage
+        language: AppLanguage,
+        fetchedAtMillis: Long
     ): NavigationRoute? {
         val summary = trip["summary"]?.jsonObject ?: return null
         val legs = trip["legs"]?.jsonArray ?: return null
@@ -197,8 +225,11 @@ class RoutingRepository(
                 if (m["toll"]?.jsonPrimitive?.content == "true") hasToll = true
                 if (m["ferry"]?.jsonPrimitive?.content == "true") hasFerry = true
 
-                // Derive lane hints for complex highway ramps/turns when Valhalla flags turn direction
-                val inferredLanes = inferBasicLanesFromManeuver(type)
+                // F01: Parse ONLY genuine provider lane arrays; never fabricate lanes from maneuver type
+                val realLanes = parseProviderLanes(m["lanes"] as? JsonArray)
+                // F02: Parse ONLY genuine posted speed limits if provided
+                val speedLimit = m["speed_limit"]?.jsonPrimitive?.intOrNull?.takeIf { it in 5..160 }
+                    ?: GeoMath.parseOsmMaxSpeedKmh(m["max_speed"]?.jsonPrimitive?.content)
 
                 allManeuvers.add(
                     RouteManeuver(
@@ -215,7 +246,8 @@ class RoutingRepository(
                         lat = pt.lat,
                         lon = pt.lon,
                         roundaboutExitCount = roundaboutExit,
-                        lanes = inferredLanes
+                        lanes = realLanes,
+                        speedLimitKmh = speedLimit
                     )
                 )
             }
@@ -250,11 +282,14 @@ class RoutingRepository(
             maneuvers = allManeuvers,
             source = "Valhalla",
             hasToll = hasToll,
-            hasFerry = hasFerry
+            hasFerry = hasFerry,
+            fetchedAtMillis = fetchedAtMillis,
+            hasLiveTrafficData = false,
+            trafficFreshness = RouteTrafficFreshness.ESTIMATED
         )
     }
 
-    private fun fetchProxyOrbisRoutes(
+    private suspend fun fetchProxyOrbisRoutes(
         waypoints: List<PlaceResult>,
         options: RouteOptions,
         language: AppLanguage
@@ -271,20 +306,25 @@ class RoutingRepository(
             avoidFerries = options.avoidFerries
         )
 
-        val (code, body) = proxyClient.executeGet(url)
-        if (code !in 200..299) return emptyList()
+        val (code, body) = proxyClient.executeGetCancellable(url)
+        if (code !in 200..299 || body.isBlank()) return emptyList()
+        return parseTomTomResponse(body, language)
+    }
+
+    internal fun parseTomTomResponse(body: String, language: AppLanguage): List<NavigationRoute> {
         val root = json.parseToJsonElement(body).jsonObject
         val routesArr = root["routes"]?.jsonArray ?: return emptyList()
-
+        val now = System.currentTimeMillis()
         return routesArr.mapIndexedNotNull { idx, rElem ->
-            parseTomTomRoute(rElem.jsonObject, idx, language)
+            parseTomTomRoute(rElem.jsonObject, idx, language, now)
         }
     }
 
     private fun parseTomTomRoute(
         routeObj: JsonObject,
         idx: Int,
-        language: AppLanguage
+        language: AppLanguage,
+        fetchedAtMillis: Long
     ): NavigationRoute? {
         val summary = routeObj["summary"]?.jsonObject ?: return null
         val legs = routeObj["legs"]?.jsonArray ?: return null
@@ -301,6 +341,8 @@ class RoutingRepository(
         if (geometry.size < 2) return null
 
         val instructions = routeObj["guidance"]?.jsonObject?.get("instructions")?.jsonArray.orEmpty()
+        val cumDist = GeoMath.computeCumulativeDistances(geometry)
+        var lastIdx = 0
         val maneuvers = instructions.mapIndexedNotNull { i, instrEl ->
             val instr = instrEl.jsonObject
             val pt = instr["point"]?.jsonObject ?: return@mapIndexedNotNull null
@@ -318,7 +360,15 @@ class RoutingRepository(
             val nextTime = instructions.getOrNull(i + 1)?.jsonObject
                 ?.get("travelTimeInSeconds")?.jsonPrimitive?.doubleOrNull ?: timeOffset
 
-            val shapeIdx = GeoMath.snapToRoute(GeoPoint(lat, lon), geometry).closestIndex
+            val snap = GeoMath.snapToRouteWithProgress(GeoPoint(lat, lon), geometry, cumDist, lastIdx)
+            val shapeIdx = snap.closestIndex
+            lastIdx = shapeIdx
+
+            // F01: Only genuine provider lane guidance arrays
+            val realLanes = parseProviderLanes(instr["lanes"] as? JsonArray)
+            // F02: Only genuine posted speed limit if TomTom returns speedLimitInKmh
+            val speedLimit = instr["speedLimitInKmh"]?.jsonPrimitive?.intOrNull?.takeIf { it in 5..160 }
+
             RouteManeuver(
                 index = i,
                 type = mappedType,
@@ -332,8 +382,15 @@ class RoutingRepository(
                 lat = lat,
                 lon = lon,
                 roundaboutExitCount = exitNumber,
-                lanes = inferBasicLanesFromManeuver(mappedType)
+                lanes = realLanes,
+                speedLimitKmh = speedLimit
             )
+        }.let { list ->
+            // Populate endShapeIndex from next maneuver's beginShapeIndex for accurate ETA proration
+            list.mapIndexed { i, m ->
+                val endIdx = list.getOrNull(i + 1)?.beginShapeIndex ?: geometry.lastIndex
+                m.copy(endShapeIndex = endIdx.coerceAtLeast(m.beginShapeIndex))
+            }
         }
 
         val sections = routeObj["sections"]?.jsonArray.orEmpty()
@@ -373,7 +430,7 @@ class RoutingRepository(
         }
 
         return NavigationRoute(
-            id = "tomtom_$idx",
+            id = "tomtom_${idx}_$fetchedAtMillis",
             summary = label,
             distanceMeters = lengthMeters,
             durationSeconds = travelSec,
@@ -383,7 +440,10 @@ class RoutingRepository(
             source = "TomTom Traffic",
             trafficSegments = trafficSegments,
             hasToll = hasToll,
-            hasFerry = hasFerry
+            hasFerry = hasFerry,
+            fetchedAtMillis = fetchedAtMillis,
+            hasLiveTrafficData = true,
+            trafficFreshness = RouteTrafficFreshness.LIVE
         )
     }
 
@@ -398,17 +458,61 @@ class RoutingRepository(
         else -> 8
     }
 
-    private fun inferBasicLanesFromManeuver(valhallaType: Int): List<LaneGuidance> = when (valhallaType) {
-        10, 11, 20, 23 -> listOf(
-            LaneGuidance(listOf("straight"), false),
-            LaneGuidance(listOf("straight", "right"), true),
-            LaneGuidance(listOf("right"), true)
-        )
-        14, 15, 21, 24 -> listOf(
-            LaneGuidance(listOf("left"), true),
-            LaneGuidance(listOf("left", "straight"), true),
-            LaneGuidance(listOf("straight"), false)
-        )
-        else -> emptyList()
+    companion object {
+        /**
+         * F01: Parses real provider lane guidance arrays (TomTom / Valhalla / OSRM-compatible schemas).
+         * Preserves all painted directions per lane and the active/valid subset without fabricating anything.
+         */
+        fun parseProviderLanes(lanesArray: JsonArray?): List<LaneGuidance> {
+            if (lanesArray == null || lanesArray.isEmpty()) return emptyList()
+            val result = ArrayList<LaneGuidance>(lanesArray.size)
+            for (el in lanesArray) {
+                val obj = el as? JsonObject ?: continue
+                val rawDirs = (obj["directions"] as? JsonArray ?: obj["indications"] as? JsonArray)
+                    ?.mapNotNull { normalizeLaneDirection(it.jsonPrimitive.content) }
+                    ?.distinct()
+                    .orEmpty()
+                if (rawDirs.isEmpty()) continue
+
+                val recommendedSingle = obj["recommendedDirection"]?.jsonPrimitive?.content
+                    ?.let { normalizeLaneDirection(it) }
+                val activeList = (obj["activeDirections"] as? JsonArray ?: obj["active"] as? JsonArray)
+                    ?.mapNotNull { normalizeLaneDirection(it.jsonPrimitive.content) }
+                    ?.distinct()
+                    .orEmpty()
+                    .ifEmpty { listOfNotNull(recommendedSingle) }
+
+                val validFlag = obj["valid"]?.jsonPrimitive?.booleanOrNull
+                    ?: obj["isValid"]?.jsonPrimitive?.booleanOrNull
+                    ?: activeList.isNotEmpty()
+
+                val effectiveActive = when {
+                    activeList.isNotEmpty() -> activeList.filter { it in rawDirs }.ifEmpty { activeList }
+                    validFlag -> rawDirs
+                    else -> emptyList()
+                }
+                result.add(
+                    LaneGuidance(
+                        directions = rawDirs,
+                        isValid = validFlag || effectiveActive.isNotEmpty(),
+                        activeDirections = effectiveActive
+                    )
+                )
+            }
+            return result
+        }
+
+        fun normalizeLaneDirection(raw: String): String? = when (raw.trim().lowercase(Locale.US)) {
+            "straight", "through", "go_straight", "none" -> "straight"
+            "slight_left", "slight left", "bear_left", "keep_left" -> "slight_left"
+            "left", "turn_left" -> "left"
+            "sharp_left", "sharp left" -> "sharp_left"
+            "slight_right", "slight right", "bear_right", "keep_right" -> "slight_right"
+            "right", "turn_right" -> "right"
+            "sharp_right", "sharp right" -> "sharp_right"
+            "uturn_left", "u_turn_left", "uturn", "u_turn", "reverse" -> "uturn_left"
+            "uturn_right", "u_turn_right" -> "uturn_right"
+            else -> null
+        }
     }
 }

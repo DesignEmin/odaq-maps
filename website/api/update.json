@@ -1,12 +1,12 @@
 {
-  "versionCode": 30200,
-  "versionName": "3.2.0",
-  "apkUrl": "https://github.com/DesignEmin/odaq-maps/releases/download/v3.2.0/ODAQ-Maps-v3.2.0-release.apk",
-  "sizeBytes": 52903601,
-  "sizeLabel": "50.5 MB",
-  "sha256": "8092f94c84a9da7509d06f723c3f54868cb82050d0fc3baa34142824d9059397",
+  "versionCode": 30300,
+  "versionName": "3.3.0",
+  "apkUrl": "https://github.com/DesignEmin/odaq-maps/releases/download/v3.3.0/ODAQ-Maps-v3.3.0-release.apk",
+  "sizeBytes": 53005459,
+  "sizeLabel": "50.6 MB",
+  "sha256": "d5dcf94bf405cd81f09cc11c1b79327682b8245169e2ac967c9ca8e31a802731",
   "releaseDate": "2026-12-15",
   "minAndroidSdk": 26,
-  "releaseNotesTr": "v3.2.0 Birebir Google Maps Akışı & Canlı GPS Koruması: Alt çubuktan gereksiz Ayarlar sekmesi kaldırılıp Google Maps gibi üst menüye taşındı, Yol Tarifi ekranı üst bilgi + ortada tam rota haritası + altta Başlat şeklinde yenilendi (Bisiklet yazısı taşması düzeltildi), konum kapatıldığında navigasyonun anında duraklatılıp 'Konumu Aç' uyarısı vermesi sağlandı, gündüz modunda üst durum çubuğu kontrastı düzeltildi ve Ayarlar tamamen sadeleştirildi.",
-  "releaseNotesEn": "v3.2.0 Pure Google Maps Flow & Live GPS Enforcement: Moved Settings off the bottom bar into the Google Maps-style top menu button, redesigned Route Preview into Top Header + Open Full-Route Map + Bottom Start bar (fixed 'Bisiklet' wrap), enforced live GPS-off detection to immediately pause/block navigation with Turn On Location, fixed Light Mode status bar contrast, and stripped Settings down to essentials."
+  "releaseNotesTr": "v3.3.0 Kapsamlı Güvenilirlik, Navigasyon ve Gizlilik Güncellemesi (F01–F23): Gerçek şerit ve hız sınırı verisi (sahte tahminler kaldırıldı), aktif hedef ve ziyaret edilen durak koruması, yarışan rota/arama isteklerinin iptali, GPS tazelik/doğruluk değerlendirmesi, kararlı dur-kalk ETA ve yol üzerinden manevra mesafesi, doğrulanmış atomik çevrim dışı indirme ve dönüş kısıtlı/tek yönlü çevrim dışı rota motoru, bağımsız trafik görünümü/rota tercihi, çakışmasız Ev/İş/Park+Favori ve tam favori rota kayıtları (kayıpsız Room v1→v2 migrasyonu), manuel park konumu desteği, doğrulanmış geçmiş temizleme ve tam sıfırlama, Türkçe harf normalleştirmeli aşamalı arama, ileri rota koridorlu durak arama, saat dilimli OSM çalışma saatleri, gerçek pusula/kamera yönetimi, ses odağı ve arka plan devamlılığı, tek akışlı SHA-256 doğrulamalı güncelleyici ve açık opt-in gizlilik kontrolleri.",
+  "releaseNotesEn": "v3.3.0 Comprehensive Reliability, Navigation & Privacy Release (F01–F23): Real provider lane & posted speed limits only, protected active destination and visited waypoint tracking, cancelled racing route/search requests, GPS freshness & accuracy quality evaluation, stable stop-and-go ETA and along-route maneuver distances, verified atomic offline downloads and turn-restricted/one-way offline routing, independent traffic overlay vs traffic routing, lossless Room v1→v2 migration with conflict-free Home/Work/Parked+Favorite and full favorite route restoration, manual parked car picker, verified clear-history vs full-reset, Turkish-folded progressive search, forward-corridor along-route search, timezone-aware OSM opening hours, hardware compass & camera mode state machine, audio focus & background session continuity, single-flight SHA-256 verified updater, and transparent opt-in privacy controls."
 }

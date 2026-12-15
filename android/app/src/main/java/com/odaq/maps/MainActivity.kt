@@ -23,12 +23,19 @@ import androidx.core.content.ContextCompat
 import androidx.core.location.LocationManagerCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.odaq.maps.data.model.AppLanguage
+import com.odaq.maps.data.model.LocationPermissionLevel
 import com.odaq.maps.navigation.NavigationForegroundService
-import com.odaq.maps.ui.MainSheetMode
+import com.odaq.maps.navigation.VoiceNavigator
 import com.odaq.maps.ui.OdaqMapsScreen
 import com.odaq.maps.ui.OdaqViewModel
 import com.odaq.maps.widget.OdaqQuickNavWidget
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
@@ -38,9 +45,15 @@ class MainActivity : ComponentActivity() {
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { grants ->
-        val fineGranted = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
-            grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
-        viewModel.onLocationPermissionResult(fineGranted)
+        // F05: Distinguish FINE vs COARSE vs NONE accurately
+        val fine = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true
+        val coarse = grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        val level = when {
+            fine -> LocationPermissionLevel.FINE
+            coarse -> LocationPermissionLevel.COARSE
+            else -> LocationPermissionLevel.NONE
+        }
+        viewModel.onLocationPermissionLevelChanged(level)
         syncDeviceLocationState()
     }
 
@@ -83,9 +96,24 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.auto(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.auto(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
         )
-        configureFullScreenCutoutAndRefreshRate()
+        configureFullScreenCutoutAndRefreshRate(batterySaver = viewModel.uiState.value.batterySaverEnabled)
 
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        // F16 / F21: Tie FLAG_KEEP_SCREEN_ON and display refresh rate to active navigation & battery saver
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.uiState
+                    .map { (it.activeNav != null) to it.batterySaverEnabled }
+                    .distinctUntilChanged()
+                    .collect { (isActiveNav, batterySaver) ->
+                        if (isActiveNav) {
+                            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                        } else {
+                            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                        }
+                        configureFullScreenCutoutAndRefreshRate(batterySaver)
+                    }
+            }
+        }
 
         registerStopNavReceiver()
         registerLocationProviderReceiver()
@@ -98,21 +126,23 @@ class MainActivity : ComponentActivity() {
                 viewModel = viewModel,
                 onVoiceSearchRequest = { launchVoiceSearch() },
                 onRequestLocationPermission = { launchLocationPermissionPrompt() },
-                onOpenLocationSettings = { openLocationSettings() }
+                onOpenLocationSettings = { openLocationSettings() },
+                onInstallTtsData = { openTtsInstallSettings() }
             )
         }
     }
 
     override fun onResume() {
         super.onResume()
-        val fineOk = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) ==
-            PackageManager.PERMISSION_GRANTED
-        val coarseOk = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) ==
-            PackageManager.PERMISSION_GRANTED
-        if (fineOk || coarseOk) {
-            viewModel.onLocationPermissionResult(true)
-        }
+        val level = readCurrentLocationPermissionLevel()
+        viewModel.onLocationPermissionLevelChanged(level)
         syncDeviceLocationState()
+        viewModel.onActivityResumed()
+    }
+
+    override fun onPause() {
+        viewModel.onActivityPaused()
+        super.onPause()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -120,7 +150,19 @@ class MainActivity : ComponentActivity() {
         handleIncomingIntent(intent)
     }
 
-    private fun configureFullScreenCutoutAndRefreshRate() {
+    private fun readCurrentLocationPermissionLevel(): LocationPermissionLevel {
+        val fineOk = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED
+        val coarseOk = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED
+        return when {
+            fineOk -> LocationPermissionLevel.FINE
+            coarseOk -> LocationPermissionLevel.COARSE
+            else -> LocationPermissionLevel.NONE
+        }
+    }
+
+    private fun configureFullScreenCutoutAndRefreshRate(batterySaver: Boolean) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             window.isNavigationBarContrastEnforced = false
             window.isStatusBarContrastEnforced = false
@@ -132,7 +174,6 @@ class MainActivity : ComponentActivity() {
             attrs.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }
 
-        // Opt into highest supported 60/90/120 Hz display mode for silky map & Liquid Glass motion
         runCatching {
             val display = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 display
@@ -140,21 +181,23 @@ class MainActivity : ComponentActivity() {
                 @Suppress("DEPRECATION")
                 windowManager.defaultDisplay
             }
-            val highestMode = display?.supportedModes?.maxByOrNull { it.refreshRate }
-            if (highestMode != null) {
-                attrs.preferredDisplayModeId = highestMode.modeId
+            val modes = display?.supportedModes.orEmpty()
+            val chosenMode = if (batterySaver) {
+                modes.minByOrNull { it.refreshRate }
+            } else {
+                modes.maxByOrNull { it.refreshRate }
+            }
+            if (chosenMode != null) {
+                attrs.preferredDisplayModeId = chosenMode.modeId
             }
         }
         window.attributes = attrs
     }
 
     private fun checkInitialLocationPermission() {
-        val fineOk = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) ==
-            PackageManager.PERMISSION_GRANTED
-        val coarseOk = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) ==
-            PackageManager.PERMISSION_GRANTED
-        if (fineOk || coarseOk) {
-            viewModel.onLocationPermissionResult(true)
+        val level = readCurrentLocationPermissionLevel()
+        if (level != LocationPermissionLevel.NONE) {
+            viewModel.onLocationPermissionLevelChanged(level)
         } else {
             viewModel.onLocationPermissionMissing()
             if (!hasAutoPromptedLocation) {
@@ -173,6 +216,14 @@ class MainActivity : ComponentActivity() {
     private fun openLocationSettings() {
         runCatching {
             startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+        }
+    }
+
+    private fun openTtsInstallSettings() {
+        runCatching {
+            startActivity(VoiceNavigator.buildInstallTtsDataIntent())
+        }.onFailure {
+            runCatching { startActivity(Intent("com.android.settings.TTS_SETTINGS")) }
         }
     }
 

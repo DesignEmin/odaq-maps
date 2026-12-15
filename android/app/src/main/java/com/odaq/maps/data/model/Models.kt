@@ -37,6 +37,69 @@ enum class MapOrientationMode {
     HEADING_UP
 }
 
+/**
+ * F20: Unified camera state machine modes so manual panning never fights GPS updates
+ * and NORTH_UP is never overridden by movement bearing.
+ */
+enum class CameraMode {
+    FREE_PAN,
+    FOLLOW_NORTH_UP,
+    FOLLOW_HEADING_UP,
+    ROUTE_OVERVIEW
+}
+
+/**
+ * F05: Distinct location permission granularity.
+ */
+enum class LocationPermissionLevel {
+    NONE,
+    COARSE,
+    FINE
+}
+
+/**
+ * F05: Distinct runtime location reliability state.
+ */
+enum class LocationState {
+    NO_PERMISSION,
+    COARSE_ONLY,
+    GPS_DISABLED,
+    WAITING_FIRST_FIX,
+    WEAK_OR_STALE,
+    RELIABLE
+}
+
+/**
+ * F17: Explicit search lifecycle status (distinguishes searching, empty, network error).
+ */
+enum class SearchUiStatus {
+    IDLE,
+    SEARCHING,
+    RESULTS,
+    NO_RESULTS,
+    NETWORK_ERROR
+}
+
+/**
+ * F19: Three-state opening hours evaluation — never fabricates Open/Closed on ambiguous strings.
+ */
+enum class OpeningHoursState {
+    OPEN,
+    CLOSED,
+    UNKNOWN
+}
+
+/**
+ * F11: Explicit route traffic freshness classification.
+ */
+@Serializable
+enum class RouteTrafficFreshness {
+    LIVE,
+    ESTIMATED,
+    STALE,
+    OFFLINE
+}
+
 enum class AppLanguage(val code: String, val localeTag: String) {
     TURKISH("tr", "tr-TR"),
     ENGLISH("en", "en-US")
@@ -75,6 +138,30 @@ data class PlaceResult(
     val isOffline: Boolean = false
 )
 
+/**
+ * F03 / F10: Trackable intermediate waypoint with explicit visited status.
+ */
+@Serializable
+data class TripStop(
+    val id: String,
+    val place: PlaceResult,
+    val visited: Boolean = false,
+    val visitedAtMs: Long? = null,
+    val routeShapeIndex: Int? = null
+)
+
+/**
+ * F18: Candidate POI discovered along an active route corridor.
+ */
+@Serializable
+data class AlongRoutePlace(
+    val place: PlaceResult,
+    val distanceAlongRouteMeters: Double,
+    val lateralOffsetMeters: Double,
+    val isOnRouteCorridor: Boolean,
+    val detourSeconds: Int? = null // Only populated when computed by actual routing, never fabricated
+)
+
 @Serializable
 data class RouteOptions(
     val mode: TransportMode = TransportMode.DRIVE,
@@ -84,10 +171,51 @@ data class RouteOptions(
     val useLiveTraffic: Boolean = true
 )
 
+/**
+ * F04: Request fingerprint matching a route calculation to its exact origin/destination/stops/options.
+ */
+data class RouteRequestSignature(
+    val originLat: Double,
+    val originLon: Double,
+    val destinationId: String,
+    val destinationLat: Double,
+    val destinationLon: Double,
+    val stopIds: List<String>,
+    val options: RouteOptions
+)
+
+/**
+ * F04: Explicit route preview state preventing stale routes from launching under a new destination.
+ */
+sealed interface RoutePreviewLoadState {
+    data object Idle : RoutePreviewLoadState
+    data class Loading(
+        val requestId: Long,
+        val signature: RouteRequestSignature
+    ) : RoutePreviewLoadState
+
+    data class Success(
+        val requestId: Long,
+        val signature: RouteRequestSignature,
+        val routes: List<NavigationRoute>,
+        val selectedIndex: Int = 0
+    ) : RoutePreviewLoadState
+
+    data class Error(
+        val requestId: Long,
+        val signature: RouteRequestSignature,
+        val message: String
+    ) : RoutePreviewLoadState
+}
+
+/**
+ * F01: Real provider lane guidance supporting multi-direction arrows and active subset per lane.
+ */
 @Serializable
 data class LaneGuidance(
-    val directions: List<String>, // e.g. ["left", "straight"]
-    val isValid: Boolean
+    val directions: List<String>, // All painted markings on this lane, e.g. ["straight", "right"]
+    val isValid: Boolean,
+    val activeDirections: List<String> = if (isValid) directions else emptyList()
 )
 
 @Serializable
@@ -106,7 +234,7 @@ data class RouteManeuver(
     val lon: Double,
     val roundaboutExitCount: Int? = null,
     val lanes: List<LaneGuidance> = emptyList(),
-    val speedLimitKmh: Int? = null
+    val speedLimitKmh: Int? = null // F02: Posted speed limit ONLY; null when unknown
 )
 
 @Serializable
@@ -137,7 +265,31 @@ data class NavigationRoute(
     val trafficSegments: List<TrafficDelaySegment> = emptyList(),
     val hasToll: Boolean = false,
     val hasFerry: Boolean = false,
-    val waypoints: List<PlaceResult> = emptyList()
+    val waypoints: List<PlaceResult> = emptyList(),
+    val fetchedAtMillis: Long = System.currentTimeMillis(),
+    val hasLiveTrafficData: Boolean = false,
+    val trafficFreshness: RouteTrafficFreshness = RouteTrafficFreshness.ESTIMATED
+)
+
+/**
+ * F03 / F10 / F21: Durable active trip state isolated from explore/search/preview UI state.
+ */
+@Serializable
+data class ActiveTripSnapshot(
+    val tripId: String,
+    val destination: PlaceResult,
+    val stops: List<TripStop> = emptyList(),
+    val route: NavigationRoute,
+    val alternativeRoutes: List<NavigationRoute> = emptyList(),
+    val routeOptions: RouteOptions = RouteOptions(),
+    val startedAtMs: Long = System.currentTimeMillis(),
+    val lastShapeIndex: Int = 0,
+    val distanceAlongRouteMeters: Double = 0.0,
+    val currentManeuverIndex: Int = 0,
+    val smoothedEtaSeconds: Double = route.durationSeconds,
+    val maxSpeedKmh: Float = 0f,
+    val speedSumKmh: Float = 0f,
+    val speedSamples: Int = 0
 )
 
 @Serializable
@@ -178,6 +330,17 @@ data class TrafficState(
     val statusMessage: String = ""
 )
 
+/**
+ * F08: Per-component verification state for offline packs.
+ */
+enum class OfflineComponentState {
+    NOT_INSTALLED,
+    DOWNLOADING,
+    VERIFIED,
+    FAILED,
+    NOT_APPLICABLE
+}
+
 data class OfflineRegionSpec(
     val id: String,
     val nameTr: String,
@@ -190,7 +353,8 @@ data class OfflineRegionSpec(
     val maxZoom: Double,
     val estimatedMb: Int,
     val centerLat: Double,
-    val centerLon: Double
+    val centerLon: Double,
+    val supportsOfflineRouting: Boolean = true
 )
 
 data class OfflineRegionStatus(
@@ -201,8 +365,23 @@ data class OfflineRegionStatus(
     val sizeBytes: Long = 0L,
     val poiCount: Int = 0,
     val roadNodesCount: Int = 0,
-    val lastUpdatedMillis: Long? = null
-)
+    val lastUpdatedMillis: Long? = null,
+    val tilesState: OfflineComponentState = OfflineComponentState.NOT_INSTALLED,
+    val poiState: OfflineComponentState = OfflineComponentState.NOT_INSTALLED,
+    val graphState: OfflineComponentState = if (spec.supportsOfflineRouting) {
+        OfflineComponentState.NOT_INSTALLED
+    } else {
+        OfflineComponentState.NOT_APPLICABLE
+    },
+    val tilesSizeBytes: Long = 0L,
+    val graphSizeBytes: Long = 0L,
+    val errorMessage: String? = null
+) {
+    val isRoutingReady: Boolean
+        get() = spec.supportsOfflineRouting &&
+            graphState == OfflineComponentState.VERIFIED &&
+            roadNodesCount > 0
+}
 
 @Serializable
 data class AppUpdateInfo(
@@ -213,5 +392,16 @@ data class AppUpdateInfo(
     val releaseNotesTr: String,
     val releaseNotesEn: String,
     val releaseDate: String,
-    val minAndroidSdk: Int = 26
+    val minAndroidSdk: Int = 26,
+    val sizeBytes: Long = 0L,
+    val sizeLabel: String = ""
+)
+
+/**
+ * F22: Download progress that distinguishes indeterminate unknown-length downloads from real percentages.
+ */
+data class UpdateDownloadProgress(
+    val percent: Int?,
+    val bytesRead: Long,
+    val totalBytes: Long?
 )

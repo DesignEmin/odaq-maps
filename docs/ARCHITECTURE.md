@@ -20,12 +20,12 @@
 
 ## 2. Modül Yapısı (`android/app/src/main/java/com/odaq/maps/`)
 
-- `data/model/Models.kt` — Konum, rota, manevra, şerit, canlı trafik, çevrim dışı bölge ve güncelleme veri modelleri.
-- `data/local/` — Room SQLite veritabanı (`SavedPlaceEntity`, `RecentSearchEntity`, `FavoriteRouteEntity`, `LocationHistoryEntity`, `TripStatEntity`, `OfflinePoiEntity`, `OfflineRegionMetaEntity`) ve Android Keystore destekli AES-256 `OdaqPreferences`.
-- `data/remote/` — `SearchRepository`, `RoutingRepository`, `TrafficRepository`.
-- `data/offline/` — `OfflineMapManager` (MapLibre Native karo + OSM POI + OSM yol ağı indirici) ve `OfflineRouterEngine` (cihaz içi A* rota motoru).
-- `map/` — `OdaqMapStyleBuilder` (ODAQ Açık/Koyu 3B/2B/Uydu stilleri) ve `OdaqMapCanvas` (mat ODAQ mavisi `#1F6FEB` rota, parlamasız/neonsuz, ODAQ geometrik halka kullanıcı imleci).
-- `navigation/` — `LocationTracker`, `VoiceNavigator` (Türkçe/İngilizce TTS), `NavigationForegroundService` (ekran kapalı & arka plan navigasyon).
-- `ui/` — `OdaqViewModel`, `OdaqTheme` (Liquid Glass bileşenleri), `ActiveNavigationHud`, `Panels`, adaptif `OdaqMapsScreen`.
+- `data/model/Models.kt` — Konum, rota, manevra, gerçek şerit yönlendirmesi, canlı trafik, çevrim dışı bileşen doğrulama ve güncelleme veri modelleri.
+- `data/local/` — Room SQLite v2 veritabanı (`MIGRATION_1_2` kayıpsız migrasyon, bileşik `(id, type)` kayıtlı yer anahtarı, tercihli favori rotalar, Türkçe katlanmış çevrim dışı POI dizini, bileşen durumlu çevrim dışı meta) ve tüketici odaklı yerel `OdaqPreferences` (`MODE_PRIVATE`, bulut yedekleme dışı, sıfır API anahtarı).
+- `data/remote/` — `OdaqProxyClient` (HTTPS, isteğe bağlı anonim sayaç başlığı), `SearchRepository` (aşamalı akış + Overture 1.9M TR CDN + ArcGIS + Photon + Nominatim + Overpass + Wikipedia), `RoutingRepository` (TomTom Orbis Proxy + Valhalla + Offline), `TrafficRepository`.
+- `data/offline/` — `OfflineMapManager` (doğrulanmış karo/POI/yol ağı indirme, atomik güncelleme, iptal ve başlangıç tutarlılık denetimi) ve `OfflineRouterEngine` (mod erişimli, tek yönlü, dönüş kısıtlı, ara duraklı cihaz içi A* rota motoru).
+- `map/` — `OdaqMapStyleBuilder` (ODAQ Açık/Koyu/AMOLED 3B/2B/Uydu stilleri) ve `OdaqMapCanvas` (dinamik ölçümlü kamera dolgusu, mat ODAQ kobalt mavisi `#0B63F6` rota, gerçek pusula/belirsiz konum imleci).
+- `navigation/` — `LocationTracker` (monoton zaman & sağlayıcı hakemliği), `CompassTracker` (gerçek sensörlü pusula), `NavigationProgressEngine` (yol üzeri manevra, kararlı ETA, durak ziyareti), `VoiceNavigator` (ses odağı yaşam döngüsü, anons kapısı), `NavigationSessionController` ve `NavigationForegroundService` (uygulama kapsamlı oturum devamlılığı).
+- `ui/` — `OdaqViewModel` (izole `ActiveNavState` / `RoutePreviewState` / `inspectedPlace`), `OdaqTheme`, `ActiveNavigationHud`, `Panels`, adaptif `OdaqMapsScreen`.
 - `widget/` — `OdaqQuickNavWidget` (Ev, İş, Park, Arama ana ekran widget'ı).
-- `update/` — `AppUpdateManager` (HTTPS manifest + SHA-256 doğrulama + standart Android kurulum akışı).
+- `update/` — `AppUpdateManager` (tek akışlı indirme, zorunlu 64-hex SHA-256 doğrulaması, atomik `.part` değişimi ve izin dönüşü devam ettirme).

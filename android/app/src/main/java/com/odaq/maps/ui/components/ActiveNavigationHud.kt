@@ -39,23 +39,25 @@ import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material.icons.rounded.RoundaboutRight
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Straight
 import androidx.compose.material.icons.rounded.TurnLeft
 import androidx.compose.material.icons.rounded.TurnRight
+import androidx.compose.material.icons.rounded.TurnSharpLeft
+import androidx.compose.material.icons.rounded.TurnSharpRight
 import androidx.compose.material.icons.rounded.TurnSlightLeft
 import androidx.compose.material.icons.rounded.TurnSlightRight
 import androidx.compose.material.icons.rounded.UTurnLeft
+import androidx.compose.material.icons.rounded.UTurnRight
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -66,6 +68,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -73,10 +78,12 @@ import androidx.compose.ui.unit.sp
 import com.odaq.maps.data.model.AppLanguage
 import com.odaq.maps.data.model.DistanceUnit
 import com.odaq.maps.data.model.LaneGuidance
+import com.odaq.maps.data.model.LocationState
 import com.odaq.maps.data.model.MapLayerType
 import com.odaq.maps.data.model.MapOrientationMode
 import com.odaq.maps.data.model.NavigationRoute
 import com.odaq.maps.data.model.PoiCategory
+import com.odaq.maps.data.model.RouteTrafficFreshness
 import com.odaq.maps.data.model.TrafficProviderStatus
 import com.odaq.maps.data.model.TrafficState
 import com.odaq.maps.ui.ActiveNavState
@@ -87,14 +94,12 @@ import com.odaq.maps.util.GeoMath
 import com.odaq.maps.util.OdaqStrings
 
 /**
- * ODAQ MAPS 2.0 Active Navigation HUD — faithfully engineered from the approved ODAQ navigation design:
- * - Top Brand & Quick Bar: ODAQ mark + "odaq Maps" on left; Mute, Route Overview, Settings on right.
- * - Top Turn Banner: Matte ODAQ Cobalt Blue turn box, bold remaining distance + "sonra", road name,
- *   and right-hand Lane Guidance capsule with dashed lane separators & cobalt active lane.
- * - Center Map: Unobstructed 3D navigation with matte ODAQ Cobalt Blue route & live traffic.
- * - Floating Road Name Pill above bottom sheet, stacked Speed Limit + Speedometer capsule on bottom-left,
- *   compact Orientation/Recenter + 3D/2D + Along-Route Search controls on bottom-right.
- * - Bottom Sheet: Drag handle, bold remaining duration, distance & ETA, circular Alternatives & End buttons.
+ * ODAQ MAPS Active Navigation HUD:
+ * - F01: Multi-direction LaneGuidanceCapsule shown ONLY when real provider lane data exists.
+ * - F02: Speed limit badge shown ONLY when a genuine posted speed limit exists (never road-class estimates).
+ * - F05: Shows "--" when speed is unknown and aligns GPS uncertainty warnings across HUD & map puck.
+ * - F11: Honest traffic freshness label (Live Traffic only when route is genuinely TomTom live & fresh).
+ * - Visual: Measures actual top & bottom HUD heights for dynamic camera padding on every screen size.
  */
 @Composable
 fun ActiveNavigationHud(
@@ -102,6 +107,7 @@ fun ActiveNavigationHud(
     routes: List<NavigationRoute>,
     selectedRouteIndex: Int,
     trafficState: TrafficState,
+    locationState: LocationState = LocationState.RELIABLE,
     gpsSignalLost: Boolean,
     isGpsEnabled: Boolean = true,
     hasLocationPermission: Boolean = true,
@@ -113,6 +119,7 @@ fun ActiveNavigationHud(
     isDark: Boolean,
     language: AppLanguage,
     isWideScreen: Boolean,
+    onHudHeightsMeasured: (topPx: Int, bottomPx: Int) -> Unit = { _, _ -> },
     onSelectRoute: (Int) -> Unit,
     onToggleVoice: () -> Unit,
     onToggle2d3d: () -> Unit,
@@ -132,43 +139,64 @@ fun ActiveNavigationHud(
     val currentRoadName = navState.currentManeuver?.streetName?.takeIf { it.isNotBlank() }
     var showAltPicker by remember { mutableStateOf(false) }
     var showAlongRouteMenu by remember { mutableStateOf(false) }
-    val gpsBlocked = !isGpsEnabled || !hasLocationPermission
+    var measuredTopPx by remember { mutableIntStateOf(0) }
+    var measuredBottomPx by remember { mutableIntStateOf(0) }
+
+    val gpsBlocked = !isGpsEnabled || !hasLocationPermission || locationState == LocationState.COARSE_ONLY
+    val isLocationUncertain = gpsSignalLost || locationState == LocationState.WEAK_OR_STALE || locationState == LocationState.WAITING_FIRST_FIX
 
     Box(modifier = modifier.fillMaxSize()) {
-        // TOP CLUSTER: Header Bar + Turn Banner + Status Chips
+        // TOP CLUSTER: Compact Header Bar + Turn Banner + Status Chips (measured dynamically for camera padding!)
         Column(
             modifier = Modifier
                 .align(if (isWideScreen) Alignment.TopStart else Alignment.TopCenter)
                 .statusBarsPadding()
-                .padding(horizontal = 14.dp, vertical = 8.dp)
+                .padding(horizontal = 12.dp, vertical = 6.dp)
                 .fillMaxWidth(if (isWideScreen) 0.42f else 1f)
+                .onGloballyPositioned { coords ->
+                    val h = coords.size.height
+                    if (h != measuredTopPx) {
+                        measuredTopPx = h
+                        onHudHeightsMeasured(measuredTopPx, measuredBottomPx)
+                    }
+                }
         ) {
-            // Top bar: ODAQ mark + odaq Maps | Audio, Route Overview
+            // Compact top brand & tools bar
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 2.dp, vertical = 4.dp)
+                    .padding(horizontal = 2.dp, vertical = 2.dp)
             ) {
                 LiquidGlassPanel(
                     isDark = true,
                     highContrastHud = true,
-                    shape = RoundedCornerShape(20.dp),
+                    shape = RoundedCornerShape(18.dp),
                     elevation = 4.dp
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                     ) {
-                        OdaqBrandMark(size = 20.dp, isDark = true)
-                        Spacer(Modifier.width(8.dp))
+                        OdaqBrandMark(size = 18.dp, isDark = true)
+                        Spacer(Modifier.width(6.dp))
                         Text(
                             text = "odaq Maps",
                             color = OdaqColors.OffWhite,
-                            fontSize = 15.sp,
+                            fontSize = 13.5.sp,
                             fontWeight = FontWeight.SemiBold,
                             letterSpacing = (-0.2).sp
                         )
+                        val remainingStops = navState.unvisitedStops.size
+                        if (remainingStops > 0) {
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = "• $remainingStops ${if (language == AppLanguage.TURKISH) "durak" else "stop"}",
+                                color = OdaqColors.OdaqBlueLight,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                     }
                 }
                 Spacer(Modifier.weight(1f))
@@ -188,17 +216,17 @@ fun ActiveNavigationHud(
                 }
             }
 
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(6.dp))
 
             // Primary Turn Instruction Banner (High-Contrast Deep Navy Liquid Glass)
             LiquidGlassPanel(
                 isDark = true,
                 highContrastHud = true,
-                shape = RoundedCornerShape(26.dp),
+                shape = RoundedCornerShape(24.dp),
                 elevation = 12.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp)) {
+                Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.fillMaxWidth()
@@ -206,14 +234,14 @@ fun ActiveNavigationHud(
                         // Solid ODAQ Cobalt Blue Rounded Turn Square
                         Box(
                             modifier = Modifier
-                                .size(56.dp)
-                                .clip(RoundedCornerShape(16.dp))
+                                .size(54.dp)
+                                .clip(RoundedCornerShape(15.dp))
                                 .background(OdaqColors.OdaqBlue),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = maneuverIcon(maneuver?.type ?: 8),
-                                contentDescription = null,
+                                contentDescription = maneuver?.instruction,
                                 tint = Color.White,
                                 modifier = Modifier.size(34.dp)
                             )
@@ -227,29 +255,29 @@ fun ActiveNavigationHud(
                                 Text(
                                     text = strings.arrived,
                                     color = OdaqColors.OffWhite,
-                                    fontSize = 21.sp,
+                                    fontSize = 20.sp,
                                     fontWeight = FontWeight.Bold,
                                     letterSpacing = (-0.4).sp
                                 )
                             } else {
                                 Row(verticalAlignment = Alignment.Bottom) {
                                     Text(
-                                        text = GeoMath.formatDistance(
+                                        text = if (isLocationUncertain) "--" else GeoMath.formatDistance(
                                             navState.distanceToNextManeuverMeters,
                                             language,
                                             distanceUnit
                                         ),
                                         color = OdaqColors.OffWhite,
-                                        fontSize = 26.sp,
+                                        fontSize = 25.sp,
                                         fontWeight = FontWeight.Bold,
                                         letterSpacing = (-0.6).sp
                                     )
-                                    if (language == AppLanguage.TURKISH) {
+                                    if (!isLocationUncertain && language == AppLanguage.TURKISH) {
                                         Spacer(Modifier.width(6.dp))
                                         Text(
                                             text = strings.afterLabel,
                                             color = OdaqColors.SlateTextDark,
-                                            fontSize = 15.sp,
+                                            fontSize = 14.sp,
                                             fontWeight = FontWeight.Medium,
                                             modifier = Modifier.padding(bottom = 3.dp)
                                         )
@@ -269,7 +297,7 @@ fun ActiveNavigationHud(
                             )
                         }
 
-                        // Right-side Lane Guidance Capsule (when real lane data is available) or Roundabout Exit
+                        // F01: Real Lane Guidance Capsule ONLY when genuine provider lane data exists
                         val lanes = maneuver?.lanes.orEmpty()
                         if (lanes.isNotEmpty() && !navState.hasArrived) {
                             Spacer(Modifier.width(10.dp))
@@ -293,16 +321,22 @@ fun ActiveNavigationHud(
                         }
                     }
 
-                    // Secondary "Then..." upcoming maneuver preview strip when close
-                    if (!navState.hasArrived && afterNext != null && navState.distanceToNextManeuverMeters < 600.0) {
-                        Spacer(Modifier.height(10.dp))
+                    // Secondary "Then..." upcoming maneuver preview strictly based on real proximity
+                    val stepBetweenMeters = maneuver?.lengthMeters ?: Double.MAX_VALUE
+                    val showThenStrip = !navState.hasArrived &&
+                        !isLocationUncertain &&
+                        afterNext != null &&
+                        navState.distanceToNextManeuverMeters <= 450.0 &&
+                        stepBetweenMeters <= 600.0
+                    if (showThenStrip && afterNext != null) {
+                        Spacer(Modifier.height(8.dp))
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(11.dp))
                                 .background(Color(0x22FFFFFF))
-                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                                .padding(horizontal = 10.dp, vertical = 5.dp)
                         ) {
                             Text(
                                 text = strings.thenLabel,
@@ -313,13 +347,20 @@ fun ActiveNavigationHud(
                             Spacer(Modifier.width(6.dp))
                             Icon(
                                 imageVector = maneuverIcon(afterNext.type),
-                                contentDescription = null,
+                                contentDescription = afterNext.instruction,
                                 tint = OdaqColors.OffWhite,
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(Modifier.width(6.dp))
+                            val afterLabel = buildString {
+                                if (stepBetweenMeters in 15.0..599.0) {
+                                    append(GeoMath.formatDistance(stepBetweenMeters, language, distanceUnit))
+                                    append(" • ")
+                                }
+                                append(afterNext.streetName.ifBlank { afterNext.instruction })
+                            }
                             Text(
-                                text = afterNext.streetName.ifBlank { afterNext.instruction },
+                                text = afterLabel,
                                 color = OdaqColors.OffWhite,
                                 fontSize = 12.sp,
                                 maxLines = 1,
@@ -330,9 +371,9 @@ fun ActiveNavigationHud(
                 }
             }
 
-            // Secondary Status Chips (GPS Disabled Pause Card / Weak GPS / Recalculating)
+            // Secondary Status Chips (GPS Disabled / Coarse-Only / Weak GPS / Recalculating)
             if (gpsBlocked) {
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(8.dp))
                 Surface(
                     shape = RoundedCornerShape(20.dp),
                     color = OdaqColors.GraphiteDark.copy(alpha = 0.96f),
@@ -352,23 +393,26 @@ fun ActiveNavigationHud(
                             )
                             Spacer(Modifier.width(10.dp))
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = if (language == AppLanguage.TURKISH) "Konum Kapalı — Navigasyon Duraklatıldı" else "Location Off — Navigation Paused",
-                                    color = OdaqColors.OffWhite,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = if (language == AppLanguage.TURKISH) "Devam etmek için cihazın konumunu açın veya navigasyonu bitirin." else "Turn on device location to resume or end navigation.",
-                                    color = OdaqColors.SlateTextDark,
-                                    fontSize = 12.sp
-                                )
+                                val title = when {
+                                    locationState == LocationState.COARSE_ONLY ->
+                                        if (language == AppLanguage.TURKISH) "Yaklaşık Konum — Tam Konum Gerekli" else "Approximate Location — Precise Required"
+                                    else ->
+                                        if (language == AppLanguage.TURKISH) "Konum Kapalı — Navigasyon Duraklatıldı" else "Location Off — Navigation Paused"
+                                }
+                                val body = when {
+                                    locationState == LocationState.COARSE_ONLY ->
+                                        if (language == AppLanguage.TURKISH) "Adım adım yönlendirme için cihaz ayarlarından Tam Konum izni verin." else "Grant Precise Location access for turn-by-turn guidance."
+                                    else ->
+                                        if (language == AppLanguage.TURKISH) "Devam etmek için cihazın konumunu açın veya navigasyonu bitirin." else "Turn on device location to resume or end navigation."
+                                }
+                                Text(text = title, color = OdaqColors.OffWhite, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
+                                Text(text = body, color = OdaqColors.SlateTextDark, fontSize = 12.sp)
                             }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                             Button(
                                 onClick = {
-                                    if (!hasLocationPermission) onRequestLocationPermission()
+                                    if (!hasLocationPermission || locationState == LocationState.COARSE_ONLY) onRequestLocationPermission()
                                     else onOpenLocationSettings()
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = OdaqColors.OdaqBlue, contentColor = Color.White),
@@ -376,7 +420,7 @@ fun ActiveNavigationHud(
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Text(
-                                    text = if (!hasLocationPermission) strings.allowLocation else strings.turnOnLocation,
+                                    text = if (!hasLocationPermission || locationState == LocationState.COARSE_ONLY) strings.allowLocation else strings.turnOnLocation,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.SemiBold
                                 )
@@ -396,28 +440,37 @@ fun ActiveNavigationHud(
                         }
                     }
                 }
-            } else if (gpsSignalLost) {
-                Spacer(Modifier.height(8.dp))
-                StatusPill(Icons.Rounded.GpsOff, strings.gpsSignalLost, OdaqColors.TrafficRed)
+            } else if (isLocationUncertain) {
+                Spacer(Modifier.height(6.dp))
+                val msg = if (locationState == LocationState.WAITING_FIRST_FIX) {
+                    if (language == AppLanguage.TURKISH) "GPS konumu bekleniyor…" else "Waiting for GPS lock…"
+                } else {
+                    strings.gpsSignalLost
+                }
+                StatusPill(Icons.Rounded.GpsOff, msg, OdaqColors.TrafficRed)
             } else if (navState.isRecalculating) {
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(6.dp))
                 StatusPill(Icons.Rounded.Refresh, strings.recalculating, OdaqColors.OdaqBlue)
             } else if (!isOnline) {
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(6.dp))
                 StatusPill(Icons.Rounded.AltRoute, strings.trafficOfflineNote, OdaqColors.TrafficOrange)
             }
         }
 
-        // BOTTOM LEFT: Unified Vertical Speed Capsule (Speed Limit Circle + Instant Speed)
+        // BOTTOM LEFT: Speed Limit Circle (ONLY if genuine F02) + Instant Speed ("--" when unknown F05)
         Box(
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .navigationBarsPadding()
                 .padding(start = 14.dp, bottom = if (isWideScreen) 130.dp else 124.dp)
         ) {
-            val speedVal = GeoMath.formatSpeedValue(navState.currentSpeedKmh, distanceUnit)
+            val speedText = if (isLocationUncertain || navState.currentSpeedKmh == null) {
+                "--"
+            } else {
+                "${GeoMath.formatSpeedValue(navState.currentSpeedKmh, distanceUnit)}"
+            }
             val limitVal = navState.speedLimitKmh?.let { GeoMath.formatSpeedValue(it, distanceUnit) }
-            val borderCol = if (navState.isSpeedExceeded) OdaqColors.TrafficRed else Color.Transparent
+            val borderCol = if (navState.isSpeedExceeded && !isLocationUncertain) OdaqColors.TrafficRed else Color.Transparent
 
             LiquidGlassPanel(
                 isDark = true,
@@ -427,7 +480,7 @@ fun ActiveNavigationHud(
                 modifier = Modifier
                     .width(60.dp)
                     .border(
-                        width = if (navState.isSpeedExceeded) 2.dp else 0.dp,
+                        width = if (navState.isSpeedExceeded && !isLocationUncertain) 2.dp else 0.dp,
                         color = borderCol,
                         shape = RoundedCornerShape(28.dp)
                     )
@@ -444,7 +497,8 @@ fun ActiveNavigationHud(
                                 .size(44.dp)
                                 .clip(CircleShape)
                                 .background(Color.White)
-                                .border(4.dp, OdaqColors.TrafficRed, CircleShape),
+                                .border(4.dp, OdaqColors.TrafficRed, CircleShape)
+                                .semantics { contentDescription = "${strings.speedLimit} $limitVal" },
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
@@ -457,10 +511,10 @@ fun ActiveNavigationHud(
                         Spacer(Modifier.height(6.dp))
                     }
                     Text(
-                        text = "$speedVal",
-                        fontSize = 23.sp,
+                        text = speedText,
+                        fontSize = 22.sp,
                         fontWeight = FontWeight.Bold,
-                        color = if (navState.isSpeedExceeded) OdaqColors.TrafficRed else OdaqColors.OffWhite
+                        color = if (navState.isSpeedExceeded && !isLocationUncertain) OdaqColors.TrafficRed else OdaqColors.OffWhite
                     )
                     Text(
                         text = GeoMath.speedUnitLabel(language, distanceUnit),
@@ -496,7 +550,7 @@ fun ActiveNavigationHud(
             }
         }
 
-        // BOTTOM RIGHT: Compact Circular Controls (Orientation/Recenter, 3D/2D, Along-Route Search)
+        // BOTTOM RIGHT: Compact Circular Controls (48dp touch targets)
         Column(
             horizontalAlignment = Alignment.End,
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -545,7 +599,11 @@ fun ActiveNavigationHud(
 
             HudCircleButton(
                 icon = if (navState.followCamera) Icons.Rounded.Explore else Icons.Rounded.MyLocation,
-                contentDescription = "Orientation",
+                contentDescription = if (navState.followCamera) {
+                    if (mapOrientation == MapOrientationMode.NORTH_UP) "Kuzey yukarı" else "Yön yukarı"
+                } else {
+                    if (language == AppLanguage.TURKISH) "Konuma ortala" else "Recenter"
+                },
                 tint = if (!navState.followCamera || mapOrientation == MapOrientationMode.HEADING_UP) OdaqColors.OdaqBlue else OdaqColors.OffWhite,
                 onClick = {
                     if (!navState.followCamera) onRecenter() else onToggleOrientation()
@@ -560,8 +618,11 @@ fun ActiveNavigationHud(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(44.dp)
-                        .clickable { onToggle2d3d() },
+                        .size(48.dp)
+                        .clickable { onToggle2d3d() }
+                        .semantics {
+                            contentDescription = if (mapLayer == MapLayerType.VECTOR_3D) strings.layer3d else strings.layer2d
+                        },
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
@@ -574,13 +635,20 @@ fun ActiveNavigationHud(
             }
         }
 
-        // BOTTOM NAVIGATION SHEET: Drag Handle, Remaining Time/Distance/ETA, Alternatives, End (X)
+        // BOTTOM NAVIGATION SHEET (measured dynamically for camera padding!)
         Column(
             modifier = Modifier
                 .align(if (isWideScreen) Alignment.BottomStart else Alignment.BottomCenter)
                 .navigationBarsPadding()
                 .padding(horizontal = 12.dp, vertical = 10.dp)
                 .fillMaxWidth(if (isWideScreen) 0.42f else 1f)
+                .onGloballyPositioned { coords ->
+                    val h = coords.size.height
+                    if (h != measuredBottomPx) {
+                        measuredBottomPx = h
+                        onHudHeightsMeasured(measuredTopPx, measuredBottomPx)
+                    }
+                }
         ) {
             AnimatedVisibility(visible = showAltPicker && routes.size > 1, enter = fadeIn(), exit = fadeOut()) {
                 LiquidGlassPanel(
@@ -642,7 +710,6 @@ fun ActiveNavigationHud(
                         .fillMaxWidth()
                         .padding(start = 18.dp, end = 14.dp, top = 8.dp, bottom = 14.dp)
                 ) {
-                    // Centered subtle drag handle matching approved reference
                     Box(
                         modifier = Modifier
                             .align(Alignment.CenterHorizontally)
@@ -661,7 +728,7 @@ fun ActiveNavigationHud(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
                                     text = GeoMath.formatDuration(navState.remainingDurationSeconds, language),
-                                    fontSize = 28.sp,
+                                    fontSize = 27.sp,
                                     fontWeight = FontWeight.Bold,
                                     letterSpacing = (-0.5).sp,
                                     color = when {
@@ -670,7 +737,7 @@ fun ActiveNavigationHud(
                                         else -> OdaqColors.OffWhite
                                     }
                                 )
-                                if (navState.route.trafficDelaySeconds >= 60) {
+                                if (navState.route.hasLiveTrafficData && navState.route.trafficDelaySeconds >= 60) {
                                     Spacer(Modifier.width(8.dp))
                                     Box(
                                         modifier = Modifier
@@ -679,7 +746,7 @@ fun ActiveNavigationHud(
                                             .padding(horizontal = 7.dp, vertical = 3.dp)
                                     ) {
                                         Text(
-                                            text = "+${navState.route.trafficDelaySeconds / 60} dk",
+                                            text = "+${navState.route.trafficDelaySeconds / 60} ${if (language == AppLanguage.TURKISH) "dk" else "min"}",
                                             color = OdaqColors.TrafficOrange,
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Bold
@@ -691,24 +758,47 @@ fun ActiveNavigationHud(
                                 text = "${GeoMath.formatDistance(navState.remainingDistanceMeters, language, distanceUnit)}  •  ${GeoMath.formatEta(navState.remainingDurationSeconds)} ${strings.arrivalLabel}",
                                 fontSize = 14.sp,
                                 color = OdaqColors.SlateTextDark,
-                                fontWeight = FontWeight.Medium
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
-                            if (trafficState.status == TrafficProviderStatus.ACTIVE_TOMTOM && trafficState.lastUpdatedMillis != null) {
-                                Spacer(Modifier.height(2.dp))
-                                Text(
-                                    text = "${strings.liveTraffic} • ${GeoMath.formatTimestamp(trafficState.lastUpdatedMillis)}",
-                                    fontSize = 11.sp,
-                                    color = OdaqColors.TrafficGreen,
-                                    fontWeight = FontWeight.Medium
-                                )
+                            // F11: Honest traffic/source badge (NEVER labels non-TomTom/stale routes as live traffic!)
+                            val now = System.currentTimeMillis()
+                            val routeAgeMs = now - navState.route.fetchedAtMillis
+                            val isGenuineLiveTraffic = navState.route.hasLiveTrafficData &&
+                                navState.route.trafficFreshness == RouteTrafficFreshness.LIVE &&
+                                routeAgeMs < 10 * 60 * 1000L &&
+                                isOnline
+                            val (sourceLabel, sourceColor) = when {
+                                isGenuineLiveTraffic -> {
+                                    val ts = GeoMath.formatTimestamp(navState.route.fetchedAtMillis)
+                                    "${strings.liveTraffic} • $ts" to OdaqColors.TrafficGreen
+                                }
+                                navState.route.trafficFreshness == RouteTrafficFreshness.OFFLINE -> {
+                                    (if (language == AppLanguage.TURKISH) "Çevrim dışı rota" else "Offline route") to OdaqColors.TrafficOrange
+                                }
+                                navState.route.hasLiveTrafficData && routeAgeMs >= 10 * 60 * 1000L -> {
+                                    (if (language == AppLanguage.TURKISH) "Trafik verisi eskidi — tahmini süre" else "Traffic data stale — estimated ETA") to OdaqColors.TrafficOrange
+                                }
+                                else -> {
+                                    (if (language == AppLanguage.TURKISH) "Tahmini süre (canlı trafik yok)" else "Estimated ETA (no live traffic)") to OdaqColors.SlateTextDark
+                                }
                             }
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = sourceLabel,
+                                fontSize = 11.sp,
+                                color = sourceColor,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
 
-                        // Circular Alternative Routes Button
                         if (routes.size > 1) {
                             Box(
                                 modifier = Modifier
-                                    .size(46.dp)
+                                    .size(48.dp)
                                     .clip(CircleShape)
                                     .background(if (showAltPicker) OdaqColors.OdaqBlue else Color(0xFF1D283B))
                                     .border(1.dp, Color(0x2AFFFFFF), CircleShape)
@@ -725,10 +815,9 @@ fun ActiveNavigationHud(
                             Spacer(Modifier.width(10.dp))
                         }
 
-                        // Circular End Navigation (X) Button matching approved reference
                         Box(
                             modifier = Modifier
-                                .size(46.dp)
+                                .size(48.dp)
                                 .clip(CircleShape)
                                 .background(if (navState.hasArrived) OdaqColors.TrafficRed else Color(0xFF1D283B))
                                 .border(
@@ -766,14 +855,16 @@ private fun HudCircleButton(
         shape = CircleShape,
         elevation = 8.dp
     ) {
-        IconButton(onClick = onClick, modifier = Modifier.size(42.dp)) {
-            Icon(icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(20.dp))
+        IconButton(onClick = onClick, modifier = Modifier.size(48.dp)) {
+            Icon(icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(21.dp))
         }
     }
 }
 
 /**
- * Lane Guidance Capsule matching ODAQ_MAPS_Navigation.png (↑ | ↑ | ↱ with dashed dividers & cobalt active lane).
+ * F01: Real multi-direction Lane Guidance Capsule.
+ * Renders EVERY direction painted on a shared lane (e.g. straight + right simultaneously)
+ * and highlights ONLY activeDirections in ODAQ Cobalt Blue. Never displayed when lanes is empty.
  */
 @Composable
 private fun LaneGuidanceCapsule(lanes: List<LaneGuidance>) {
@@ -783,33 +874,44 @@ private fun LaneGuidanceCapsule(lanes: List<LaneGuidance>) {
             .clip(RoundedCornerShape(16.dp))
             .background(Color(0x88141E30))
             .border(1.dp, Color(0x28FFFFFF), RoundedCornerShape(16.dp))
-            .padding(horizontal = 8.dp, vertical = 10.dp)
+            .padding(horizontal = 8.dp, vertical = 9.dp)
     ) {
-        lanes.take(4).forEachIndexed { idx, lane ->
-            val tint = if (lane.isValid) OdaqColors.OdaqBlue else Color(0xFF8C9BB0)
-            val dir = lane.directions.firstOrNull() ?: "straight"
-            val icon = when (dir) {
-                "left" -> Icons.Rounded.TurnLeft
-                "right" -> Icons.Rounded.TurnRight
-                else -> Icons.Rounded.ArrowUpward
+        lanes.take(6).forEachIndexed { idx, lane ->
+            val dirs = lane.directions.distinct().take(3)
+            val activeSet = lane.activeDirections.toSet()
+            Box(
+                modifier = Modifier.size(24.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                // Draw inactive markings first, then active markings on top so active directions pop clearly
+                dirs.filter { it !in activeSet }.forEach { dir ->
+                    Icon(
+                        imageVector = laneDirectionIcon(dir),
+                        contentDescription = null,
+                        tint = Color(0xFF7B8BA3),
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
+                dirs.filter { it in activeSet }.forEach { dir ->
+                    Icon(
+                        imageVector = laneDirectionIcon(dir),
+                        contentDescription = null,
+                        tint = OdaqColors.OdaqBlue,
+                        modifier = Modifier.size(21.dp)
+                    )
+                }
             }
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = tint,
-                modifier = Modifier.size(20.dp)
-            )
-            if (idx < lanes.take(4).lastIndex) {
+            if (idx < lanes.take(6).lastIndex) {
                 Canvas(
                     modifier = Modifier
                         .padding(horizontal = 4.dp)
-                        .width(1.dp)
+                        .width(1.5.dp)
                         .height(22.dp)
                 ) {
                     drawLine(
-                        color = Color(0x48FFFFFF),
-                        start = Offset(0f, 0f),
-                        end = Offset(0f, size.height),
+                        color = Color(0x66FFFFFF),
+                        start = Offset(size.width / 2f, 0f),
+                        end = Offset(size.width / 2f, size.height),
                         strokeWidth = 2f,
                         pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f)
                     )
@@ -817,6 +919,18 @@ private fun LaneGuidanceCapsule(lanes: List<LaneGuidance>) {
             }
         }
     }
+}
+
+private fun laneDirectionIcon(direction: String): ImageVector = when (direction) {
+    "sharp_left" -> Icons.Rounded.TurnSharpLeft
+    "left" -> Icons.Rounded.TurnLeft
+    "slight_left" -> Icons.Rounded.TurnSlightLeft
+    "slight_right" -> Icons.Rounded.TurnSlightRight
+    "right" -> Icons.Rounded.TurnRight
+    "sharp_right" -> Icons.Rounded.TurnSharpRight
+    "uturn_left" -> Icons.Rounded.UTurnLeft
+    "uturn_right" -> Icons.Rounded.UTurnRight
+    else -> Icons.Rounded.ArrowUpward
 }
 
 @Composable
@@ -830,15 +944,14 @@ private fun AlongRouteMiniChip(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
             .clip(RoundedCornerShape(12.dp))
-            .background(Color(0xFF1C273A))
             .clickable { onClick() }
-            .padding(horizontal = 10.dp, vertical = 7.dp)
+            .padding(horizontal = 8.dp, vertical = 6.dp)
     ) {
-        Icon(icon, contentDescription = null, tint = OdaqColors.OdaqBlue, modifier = Modifier.size(18.dp))
+        Icon(icon, contentDescription = null, tint = OdaqColors.OffWhite, modifier = Modifier.size(18.dp))
         Spacer(Modifier.height(2.dp))
         Text(
             text = if (language == AppLanguage.TURKISH) category.trLabel else category.enLabel,
-            color = OdaqColors.OffWhite,
+            color = OdaqColors.SlateTextDark,
             fontSize = 10.sp,
             fontWeight = FontWeight.Medium
         )
@@ -847,26 +960,28 @@ private fun AlongRouteMiniChip(
 
 @Composable
 private fun StatusPill(icon: ImageVector, text: String, accent: Color) {
-    Row(
-        modifier = Modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(Color(0xEB101724))
-            .border(1.dp, accent.copy(alpha = 0.6f), RoundedCornerShape(14.dp))
-            .padding(horizontal = 12.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = OdaqColors.GraphiteDark.copy(alpha = 0.92f),
+        shadowElevation = 6.dp
     ) {
-        Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
-        Spacer(Modifier.width(8.dp))
-        Text(text = text, color = OdaqColors.OffWhite, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+        ) {
+            Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(text = text, color = OdaqColors.OffWhite, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        }
     }
 }
 
-private fun maneuverIcon(type: Int): ImageVector = when (type) {
+fun maneuverIcon(valhallaType: Int): ImageVector = when (valhallaType) {
     4, 5, 6 -> Icons.Rounded.Flag
     9, 18, 20 -> Icons.Rounded.TurnSlightRight
-    10, 11, 23 -> Icons.Rounded.TurnRight
+    10, 11 -> Icons.Rounded.TurnRight
     12, 13 -> Icons.Rounded.UTurnLeft
-    14, 15, 24 -> Icons.Rounded.TurnLeft
+    14, 15 -> Icons.Rounded.TurnLeft
     16, 19, 21 -> Icons.Rounded.TurnSlightLeft
     26, 27 -> Icons.Rounded.RoundaboutRight
     else -> Icons.Rounded.Straight

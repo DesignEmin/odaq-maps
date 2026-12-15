@@ -9,7 +9,9 @@ import com.odaq.maps.data.remote.OdaqProxyClient
 import com.odaq.maps.data.remote.RoutingRepository
 import com.odaq.maps.data.remote.SearchRepository
 import com.odaq.maps.data.remote.TrafficRepository
+import com.odaq.maps.navigation.CompassTracker
 import com.odaq.maps.navigation.LocationTracker
+import com.odaq.maps.navigation.NavigationSessionController
 import com.odaq.maps.navigation.VoiceNavigator
 import com.odaq.maps.update.AppUpdateManager
 import okhttp3.Cache
@@ -40,7 +42,11 @@ class OdaqMapsApplication : Application() {
         private set
     lateinit var locationTracker: LocationTracker
         private set
+    lateinit var compassTracker: CompassTracker
+        private set
     lateinit var voiceNavigator: VoiceNavigator
+        private set
+    lateinit var navigationSession: NavigationSessionController
         private set
     lateinit var updateManager: AppUpdateManager
         private set
@@ -51,9 +57,9 @@ class OdaqMapsApplication : Application() {
 
         httpClient = OkHttpClient.Builder()
             .cache(Cache(File(cacheDir, "http_cache"), 30L * 1024L * 1024L))
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(25, TimeUnit.SECONDS)
-            .writeTimeout(15, TimeUnit.SECONDS)
+            .connectTimeout(12, TimeUnit.SECONDS)
+            .readTimeout(20, TimeUnit.SECONDS)
+            .writeTimeout(12, TimeUnit.SECONDS)
             .build()
 
         database = OdaqMapsDatabase.getInstance(this)
@@ -65,15 +71,23 @@ class OdaqMapsApplication : Application() {
         routingRepository = RoutingRepository(httpClient, proxyClient, offlineRouter)
         offlineMapManager = OfflineMapManager(this, database.dao(), httpClient, offlineRouter)
         locationTracker = LocationTracker(this)
+        compassTracker = CompassTracker(this)
         voiceNavigator = VoiceNavigator(this).apply {
             isEnabled = prefs.voiceGuidanceEnabled
             applyLanguage(prefs.language)
         }
-        updateManager = AppUpdateManager(this, httpClient)
+        navigationSession = NavigationSessionController(
+            appContext = this,
+            prefs = prefs,
+            locationTracker = locationTracker,
+            voiceNavigator = voiceNavigator
+        )
+        updateManager = AppUpdateManager(this, httpClient, prefs)
     }
 
     override fun onTerminate() {
         locationTracker.stop()
+        compassTracker.stop()
         voiceNavigator.shutdown()
         super.onTerminate()
     }

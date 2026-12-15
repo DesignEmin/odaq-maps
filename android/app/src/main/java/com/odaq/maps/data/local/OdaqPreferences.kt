@@ -11,20 +11,39 @@ import java.util.UUID
 
 /**
  * Clean consumer-only user preferences (zero API keys, zero admin or server settings).
+ * F11: Separates trafficOverlayEnabled (map display) from trafficRoutingEnabled (route calculation).
+ * F15/F16/F23: Explicit controls for location history, battery saver, opt-in anonymous usage metrics,
+ * and verifiable full-reset/device-id rotation.
  */
 class OdaqPreferences(context: Context) {
     private val appContext = context.applicationContext
 
     private val prefs: SharedPreferences =
-        appContext.getSharedPreferences("odaq_maps_prefs", Context.MODE_PRIVATE)
+        appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     val anonymousDeviceId: String
         get() {
-            val existing = prefs.getString("anon_device_uuid", null)
+            val existing = prefs.getString(KEY_ANON_DEVICE_UUID, null)
             if (!existing.isNullOrBlank()) return existing
             val generated = UUID.randomUUID().toString()
-            prefs.edit().putString("anon_device_uuid", generated).apply()
+            prefs.edit().putString(KEY_ANON_DEVICE_UUID, generated).apply()
             return generated
+        }
+
+    fun resetAnonymousDeviceId(): String {
+        val generated = UUID.randomUUID().toString()
+        prefs.edit().putString(KEY_ANON_DEVICE_UUID, generated).commit()
+        return generated
+    }
+
+    /**
+     * F23: Opt-in anonymous device/usage counting sent to ODAQ proxy (X-ODAQ-Device-ID).
+     * Default OFF so fresh installs never send persistent device identifiers without user consent.
+     */
+    var anonymousTelemetryEnabled: Boolean
+        get() = prefs.getBoolean(KEY_ANON_TELEMETRY, false)
+        set(value) {
+            prefs.edit().putBoolean(KEY_ANON_TELEMETRY, value).apply()
         }
 
     var language: AppLanguage
@@ -69,9 +88,19 @@ class OdaqPreferences(context: Context) {
         get() = prefs.getBoolean("battery_saver", false)
         set(value) = prefs.edit().putBoolean("battery_saver", value).apply()
 
+    /**
+     * F11: Controls visual traffic colors & incident markers on the map ONLY.
+     */
     var trafficOverlayEnabled: Boolean
         get() = prefs.getBoolean("traffic_overlay", true)
         set(value) = prefs.edit().putBoolean("traffic_overlay", value).apply()
+
+    /**
+     * F11: Controls whether live traffic data is used during route calculation independently of map visuals.
+     */
+    var trafficRoutingEnabled: Boolean
+        get() = prefs.getBoolean("traffic_routing", true)
+        set(value) = prefs.edit().putBoolean("traffic_routing", value).apply()
 
     var avoidTolls: Boolean
         get() = prefs.getBoolean("avoid_tolls", false)
@@ -85,6 +114,58 @@ class OdaqPreferences(context: Context) {
         get() = prefs.getBoolean("avoid_ferries", false)
         set(value) = prefs.edit().putBoolean("avoid_ferries", value).apply()
 
+    /**
+     * F21: Durable active trip JSON snapshot for Activity recreation / process restoration.
+     */
+    var activeTripSnapshotJson: String?
+        get() = prefs.getString(KEY_ACTIVE_TRIP_JSON, null)
+        set(value) {
+            if (value == null) {
+                prefs.edit().remove(KEY_ACTIVE_TRIP_JSON).commit()
+            } else {
+                prefs.edit().putString(KEY_ACTIVE_TRIP_JSON, value).apply()
+            }
+        }
+
+    /**
+     * F22: Pending verified APK install state across Unknown Sources permission screen round-trip.
+     */
+    var pendingUpdateApkPath: String?
+        get() = prefs.getString(KEY_PENDING_UPDATE_APK, null)
+        set(value) {
+            if (value == null) {
+                prefs.edit().remove(KEY_PENDING_UPDATE_APK).apply()
+            } else {
+                prefs.edit().putString(KEY_PENDING_UPDATE_APK, value).apply()
+            }
+        }
+
+    var pendingUpdateSha256: String?
+        get() = prefs.getString(KEY_PENDING_UPDATE_SHA, null)
+        set(value) {
+            if (value == null) {
+                prefs.edit().remove(KEY_PENDING_UPDATE_SHA).apply()
+            } else {
+                prefs.edit().putString(KEY_PENDING_UPDATE_SHA, value).apply()
+            }
+        }
+
     val updateManifestUrl: String
         get() = BuildConfig.UPDATE_MANIFEST_URL
+
+    /**
+     * F15/F23: Synchronously clears all preferences including anonymous device UUID.
+     */
+    fun clearAllPreferences(): Boolean {
+        return prefs.edit().clear().commit()
+    }
+
+    companion object {
+        const val PREFS_NAME = "odaq_maps_prefs"
+        private const val KEY_ANON_DEVICE_UUID = "anon_device_uuid"
+        private const val KEY_ANON_TELEMETRY = "anon_telemetry_enabled"
+        private const val KEY_ACTIVE_TRIP_JSON = "active_trip_snapshot_json"
+        private const val KEY_PENDING_UPDATE_APK = "pending_update_apk_path"
+        private const val KEY_PENDING_UPDATE_SHA = "pending_update_sha256"
+    }
 }

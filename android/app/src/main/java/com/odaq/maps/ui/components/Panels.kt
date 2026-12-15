@@ -46,6 +46,7 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Directions
 import androidx.compose.material.icons.rounded.DirectionsCar
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EditLocationAlt
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
@@ -63,6 +64,8 @@ import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Navigation
 import androidx.compose.material.icons.rounded.Place
+import androidx.compose.material.icons.rounded.PrivacyTip
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
@@ -73,8 +76,10 @@ import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Traffic
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Work
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -91,6 +96,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -122,19 +128,24 @@ import com.odaq.maps.data.model.DistanceUnit
 import com.odaq.maps.data.model.MapLayerType
 import com.odaq.maps.data.model.MapThemeMode
 import com.odaq.maps.data.model.NavigationRoute
+import com.odaq.maps.data.model.OfflineComponentState
 import com.odaq.maps.data.model.OfflineRegionSpec
 import com.odaq.maps.data.model.OfflineRegionStatus
 import com.odaq.maps.data.model.PlaceResult
 import com.odaq.maps.data.model.PoiCategory
+import com.odaq.maps.data.model.RoutePreviewLoadState
+import com.odaq.maps.data.model.SearchUiStatus
 import com.odaq.maps.data.model.TrafficProviderStatus
 import com.odaq.maps.data.model.TransportMode
 import com.odaq.maps.navigation.GpsFix
+import com.odaq.maps.navigation.TtsLanguageStatus
 import com.odaq.maps.ui.MainSheetMode
 import com.odaq.maps.ui.OdaqUiState
 import com.odaq.maps.ui.theme.OdaqBrandMark
 import com.odaq.maps.ui.theme.OdaqColors
 import com.odaq.maps.util.GeoMath
 import com.odaq.maps.util.OdaqStrings
+import kotlinx.coroutines.delay
 import java.util.Locale
 
 enum class HomeSheetDetent {
@@ -166,7 +177,8 @@ fun ExploreAndSearchPanel(
     onOpenOffline: () -> Unit,
     onOpenSavedHub: () -> Unit,
     onOpenSettings: () -> Unit,
-    onCloseSearch: () -> Unit
+    onCloseSearch: () -> Unit,
+    onAddStopAlongRoute: (PlaceResult) -> Unit = {}
 ) {
     val strings = OdaqStrings.of(state.language)
     val accentBlue = if (isDark) OdaqColors.OdaqBlueLight else OdaqColors.OdaqBlue
@@ -490,20 +502,39 @@ fun ExploreAndSearchPanel(
             }
 
             if (state.searchResults.isNotEmpty()) {
+                val alongMap = remember(state.alongRouteResults) {
+                    state.alongRouteResults.associateBy { it.place.id }
+                }
+                val hasCorridorMatch = state.isAlongRouteSearch && state.alongRouteResults.any { it.isOnRouteCorridor }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    val headerText = if (state.isAlongRouteSearch) {
+                        if (hasCorridorMatch) {
+                            if (state.language == AppLanguage.TURKISH)
+                                "Rota koridoru & yakını (${state.searchResults.size})"
+                            else
+                                "Along route & nearby (${state.searchResults.size})"
+                        } else {
+                            if (state.language == AppLanguage.TURKISH)
+                                "Yakındaki yerler (${state.searchResults.size})"
+                            else
+                                "Nearby places (${state.searchResults.size})"
+                        }
+                    } else {
+                        "${state.searchResults.size} ${strings.resultsCountLabel}"
+                    }
                     Text(
-                        text = "${state.searchResults.size} ${strings.resultsCountLabel}",
+                        text = headerText,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f)
                     )
-                    if (!state.isPickingOrigin) {
+                    if (!state.isPickingOrigin && !state.isAlongRouteSearch) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
@@ -533,20 +564,81 @@ fun ExploreAndSearchPanel(
                         .weight(1f, fill = false)
                 ) {
                     items(state.searchResults, key = { it.id }) { place ->
-                        PlaceRowItem(
-                            place = place,
-                            language = state.language,
-                            distanceUnit = state.distanceUnit,
-                            accentBlue = accentBlue
+                        val alongInfo = alongMap[place.id]
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            focusManager.clearFocus()
-                            keyboardController?.hide()
-                            onSelectPlace(place)
+                            Box(modifier = Modifier.weight(1f)) {
+                                PlaceRowItem(
+                                    place = place,
+                                    language = state.language,
+                                    distanceUnit = state.distanceUnit,
+                                    accentBlue = accentBlue
+                                ) {
+                                    focusManager.clearFocus()
+                                    keyboardController?.hide()
+                                    onSelectPlace(place)
+                                }
+                            }
+                            if (alongInfo != null && state.activeNav != null) {
+                                Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(start = 6.dp)) {
+                                    Text(
+                                        text = if (alongInfo.isOnRouteCorridor) {
+                                            if (state.language == AppLanguage.TURKISH) "Rota üzeri" else "On route"
+                                        } else {
+                                            if (state.language == AppLanguage.TURKISH) "Yakında" else "Nearby"
+                                        },
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (alongInfo.isOnRouteCorridor) OdaqColors.TrafficGreen else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    TextButton(
+                                        onClick = {
+                                            focusManager.clearFocus()
+                                            keyboardController?.hide()
+                                            onAddStopAlongRoute(place)
+                                        }
+                                    ) {
+                                        Text(
+                                            text = "+ ${strings.addStop}",
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = accentBlue
+                                        )
+                                    }
+                                }
+                            }
                         }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
                     }
                 }
-            } else if (!state.isSearching && state.searchQuery.trim().length >= 2) {
+            } else if (!state.isSearching && state.searchStatus == SearchUiStatus.NETWORK_ERROR) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 12.dp)
+                ) {
+                    Text(
+                        text = if (state.language == AppLanguage.TURKISH)
+                            "Arama servislerine ulaşılamadı. Bağlantınızı kontrol edin."
+                        else
+                            "Could not reach search services. Check your connection.",
+                        color = OdaqColors.TrafficOrange,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = onSubmitSearch) {
+                        Text(
+                            text = if (state.language == AppLanguage.TURKISH) "Tekrar Dene" else "Retry",
+                            color = accentBlue,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            } else if (!state.isSearching && (state.searchStatus == SearchUiStatus.NO_RESULTS || state.searchQuery.trim().length >= 2)) {
                 Text(
                     text = strings.noResults,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -712,12 +804,26 @@ fun PlaceDetailPanel(
     onSaveCustomName: (String) -> Unit,
     onSetHome: () -> Unit,
     onSetWork: () -> Unit,
+    onSetParkedCar: () -> Unit = {},
     onClose: () -> Unit
 ) {
     val context = LocalContext.current
     val strings = OdaqStrings.of(language)
     val accentBlue = if (isDark) OdaqColors.OdaqBlueLight else OdaqColors.OdaqBlue
-    val openStatus = remember(place.openingHours) { GeoMath.parseOsmOpeningHoursStatus(place.openingHours) }
+    // F19: Live minute-boundary refresh so Open/Closed status updates while panel stays open
+    var nowMinuteTick by remember { mutableLongStateOf(System.currentTimeMillis() / 60_000L) }
+    LaunchedEffect(place.openingHours) {
+        if (place.openingHours.isNullOrBlank()) return@LaunchedEffect
+        while (true) {
+            val nowMs = System.currentTimeMillis()
+            val delayToNextMin = (60_000L - (nowMs % 60_000L)).coerceIn(1_000L, 60_000L)
+            delay(delayToNextMin)
+            nowMinuteTick = System.currentTimeMillis() / 60_000L
+        }
+    }
+    val openStatus = remember(place.openingHours, nowMinuteTick) {
+        GeoMath.parseOsmOpeningHoursStatus(place.openingHours, nowMinuteTick * 60_000L)
+    }
     val distanceToPlace = place.distanceMeters ?: userGps?.let {
         GeoMath.distanceMeters(it.lat, it.lon, place.lat, place.lon)
     }
@@ -956,6 +1062,7 @@ fun PlaceDetailPanel(
             })
             QuickShortcutChip(Icons.Rounded.Home, strings.setHome, onSetHome)
             QuickShortcutChip(Icons.Rounded.Work, strings.setWork, onSetWork)
+            QuickShortcutChip(Icons.Rounded.LocalParking, strings.saveParkedCar, onSetParkedCar)
         }
     }
 }
@@ -978,7 +1085,8 @@ fun RoutePreviewPanel(
     onRemoveStop: (Int) -> Unit,
     onClearStops: () -> Unit,
     onStartNavigation: () -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onRetry: () -> Unit = {}
 ) {
     val strings = OdaqStrings.of(state.language)
     val accentBlue = if (isDark) OdaqColors.OdaqBlueLight else OdaqColors.OdaqBlue
@@ -1163,33 +1271,64 @@ fun RoutePreviewPanel(
 
         Spacer(Modifier.height(12.dp))
 
-        if (state.isRouting) {
-            Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = accentBlue)
+        when (val loadState = state.routePreview.loadState) {
+            is RoutePreviewLoadState.Loading -> {
+                Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = accentBlue)
+                }
             }
-        } else if (state.routes.isNotEmpty()) {
-            state.routes.forEachIndexed { idx, route ->
-                RouteOptionCard(
-                    route = route,
-                    selected = idx == state.selectedRouteIndex,
-                    language = state.language,
-                    distanceUnit = state.distanceUnit,
-                    onClick = { onSelectRoute(idx) }
-                )
-                Spacer(Modifier.height(8.dp))
+            is RoutePreviewLoadState.Error -> {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(OdaqColors.TrafficRed.copy(alpha = 0.12f))
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = loadState.message,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Button(
+                        onClick = onRetry,
+                        colors = ButtonDefaults.buttonColors(containerColor = OdaqColors.OdaqBlue, contentColor = Color.White),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Icon(Icons.Rounded.Refresh, null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (state.language == AppLanguage.TURKISH) "Tekrar Dene" else "Retry")
+                    }
+                }
             }
+            is RoutePreviewLoadState.Success -> {
+                loadState.routes.forEachIndexed { idx, route ->
+                    RouteOptionCard(
+                        route = route,
+                        selected = idx == loadState.selectedIndex,
+                        language = state.language,
+                        distanceUnit = state.distanceUnit,
+                        onClick = { onSelectRoute(idx) }
+                    )
+                    Spacer(Modifier.height(8.dp))
+                }
 
-            Spacer(Modifier.height(6.dp))
-            Button(
-                onClick = onStartNavigation,
-                colors = ButtonDefaults.buttonColors(containerColor = OdaqColors.OdaqBlue, contentColor = Color.White),
-                shape = RoundedCornerShape(18.dp),
-                modifier = Modifier.fillMaxWidth().height(52.dp)
-            ) {
-                Icon(Icons.Rounded.Navigation, null)
-                Spacer(Modifier.width(8.dp))
-                Text(strings.startNavigation, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                Spacer(Modifier.height(6.dp))
+                Button(
+                    onClick = onStartNavigation,
+                    enabled = state.canStartPreviewNavigation,
+                    colors = ButtonDefaults.buttonColors(containerColor = OdaqColors.OdaqBlue, contentColor = Color.White),
+                    shape = RoundedCornerShape(18.dp),
+                    modifier = Modifier.fillMaxWidth().height(52.dp)
+                ) {
+                    Icon(Icons.Rounded.Navigation, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(strings.startNavigation, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                }
             }
+            RoutePreviewLoadState.Idle -> Unit
         }
     }
 }
@@ -1448,11 +1587,11 @@ fun RoutePreviewBottomCard(
     state: OdaqUiState,
     isDark: Boolean,
     onSelectRoute: (Int) -> Unit,
-    onStartNavigation: () -> Unit
+    onStartNavigation: () -> Unit,
+    onRetry: () -> Unit = {}
 ) {
     val strings = OdaqStrings.of(state.language)
     val accentBlue = if (isDark) OdaqColors.OdaqBlueLight else OdaqColors.OdaqBlue
-    val selectedRoute = state.selectedRoute
 
     Column(
         modifier = Modifier
@@ -1460,113 +1599,155 @@ fun RoutePreviewBottomCard(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        if (state.isRouting) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center,
-                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)
-            ) {
-                CircularProgressIndicator(color = accentBlue, modifier = Modifier.size(24.dp), strokeWidth = 2.5.dp)
-                Spacer(Modifier.width(10.dp))
-                Text(strings.recalculating, fontSize = 13.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        } else if (selectedRoute != null) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.Bottom) {
-                        Text(
-                            text = GeoMath.formatDuration(selectedRoute.durationSeconds, state.language),
-                            fontSize = 23.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = when {
-                                selectedRoute.trafficDelaySeconds >= 420 -> OdaqColors.TrafficRed
-                                selectedRoute.trafficDelaySeconds >= 120 -> OdaqColors.TrafficOrange
-                                else -> MaterialTheme.colorScheme.onSurface
-                            }
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = "(${GeoMath.formatDistance(selectedRoute.distanceMeters, state.language, state.distanceUnit)})",
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    val sub = buildString {
-                        if (selectedRoute.summary.isNotBlank()) append(selectedRoute.summary)
-                        if (selectedRoute.summary.isNotBlank()) append(" • ")
-                        append("${GeoMath.formatEta(selectedRoute.durationSeconds)} ${strings.arrivalLabel}")
-                    }
-                    Text(
-                        text = sub,
-                        fontSize = 12.5.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+        when (val loadState = state.routePreview.loadState) {
+            is RoutePreviewLoadState.Loading -> {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)
+                ) {
+                    CircularProgressIndicator(color = accentBlue, modifier = Modifier.size(24.dp), strokeWidth = 2.5.dp)
+                    Spacer(Modifier.width(10.dp))
+                    Text(strings.recalculating, fontSize = 13.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-
-            if (state.routes.size > 1) {
-                Row(
+            is RoutePreviewLoadState.Error -> {
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(OdaqColors.TrafficRed.copy(alpha = 0.12f))
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    state.routes.forEachIndexed { idx, r ->
-                        val isSel = idx == state.selectedRouteIndex
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(if (isSel) OdaqColors.OdaqBlue.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
-                                .border(1.dp, if (isSel) OdaqColors.OdaqBlue else Color.Transparent, RoundedCornerShape(12.dp))
-                                .clickable { onSelectRoute(idx) }
-                                .padding(horizontal = 10.dp, vertical = 6.dp)
-                        ) {
+                    Text(
+                        text = loadState.message,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Button(
+                        onClick = onRetry,
+                        colors = ButtonDefaults.buttonColors(containerColor = OdaqColors.OdaqBlue, contentColor = Color.White),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Rounded.Refresh, null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (state.language == AppLanguage.TURKISH) "Tekrar Dene" else "Retry", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+            is RoutePreviewLoadState.Success -> {
+                val selectedRoute = loadState.routes.getOrNull(loadState.selectedIndex)
+                if (selectedRoute != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(verticalAlignment = Alignment.Bottom) {
+                                Text(
+                                    text = GeoMath.formatDuration(selectedRoute.durationSeconds, state.language),
+                                    fontSize = 23.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = when {
+                                        selectedRoute.trafficDelaySeconds >= 420 -> OdaqColors.TrafficRed
+                                        selectedRoute.trafficDelaySeconds >= 120 -> OdaqColors.TrafficOrange
+                                        else -> MaterialTheme.colorScheme.onSurface
+                                    }
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = "(${GeoMath.formatDistance(selectedRoute.distanceMeters, state.language, state.distanceUnit)})",
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            val sub = buildString {
+                                if (selectedRoute.summary.isNotBlank()) append(selectedRoute.summary)
+                                if (selectedRoute.summary.isNotBlank()) append(" • ")
+                                append("${GeoMath.formatEta(selectedRoute.durationSeconds)} ${strings.arrivalLabel}")
+                            }
                             Text(
-                                text = "${GeoMath.formatDuration(r.durationSeconds, state.language)} • ${GeoMath.formatDistance(r.distanceMeters, state.language, state.distanceUnit)}",
-                                fontSize = 12.sp,
-                                fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
-                                color = if (isSel) accentBlue else MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1
+                                text = sub,
+                                fontSize = 12.5.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
+
+                    if (loadState.routes.size > 1) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            loadState.routes.forEachIndexed { idx, r ->
+                                val isSel = idx == loadState.selectedIndex
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(if (isSel) OdaqColors.OdaqBlue.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+                                        .border(1.dp, if (isSel) OdaqColors.OdaqBlue else Color.Transparent, RoundedCornerShape(12.dp))
+                                        .clickable { onSelectRoute(idx) }
+                                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                                ) {
+                                    Text(
+                                        text = "${GeoMath.formatDuration(r.durationSeconds, state.language)} • ${GeoMath.formatDistance(r.distanceMeters, state.language, state.distanceUnit)}",
+                                        fontSize = 12.sp,
+                                        fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (isSel) accentBlue else MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Button(
+                        onClick = onStartNavigation,
+                        enabled = state.canStartPreviewNavigation,
+                        colors = ButtonDefaults.buttonColors(containerColor = OdaqColors.OdaqBlue, contentColor = Color.White),
+                        shape = RoundedCornerShape(24.dp),
+                        modifier = Modifier.fillMaxWidth().height(50.dp)
+                    ) {
+                        Icon(Icons.Rounded.Navigation, null, modifier = Modifier.size(19.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(strings.startNow, fontWeight = FontWeight.Bold, fontSize = 15.5.sp)
+                    }
                 }
             }
-
-            Button(
-                onClick = onStartNavigation,
-                colors = ButtonDefaults.buttonColors(containerColor = OdaqColors.OdaqBlue, contentColor = Color.White),
-                shape = RoundedCornerShape(24.dp),
-                modifier = Modifier.fillMaxWidth().height(50.dp)
-            ) {
-                Icon(Icons.Rounded.Navigation, null, modifier = Modifier.size(19.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(strings.startNow, fontWeight = FontWeight.Bold, fontSize = 15.5.sp)
-            }
+            RoutePreviewLoadState.Idle -> Unit
         }
     }
 }
 
+/**
+ * F08 / F09: Component-verified Offline Maps Panel.
+ * Shows distinct Tiles/Search/Routing verification status, Cancel while downloading, Retry on failure,
+ * and clearly distinguishes map-only Türkiye Overview from routable city packs.
+ */
 @Composable
 fun OfflineMapsPanel(
     regions: List<OfflineRegionStatus>,
     isOnline: Boolean,
     language: AppLanguage,
     onDownload: (OfflineRegionSpec, Float) -> Unit,
+    onCancelDownload: (String) -> Unit = {},
     onDelete: (OfflineRegionSpec) -> Unit,
     onBack: () -> Unit
 ) {
     val strings = OdaqStrings.of(language)
+    val tr = language == AppLanguage.TURKISH
     val density = LocalDensity.current.density
     val totalMb = regions.sumOf { it.sizeBytes } / (1024.0 * 1024.0)
 
     Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack, modifier = Modifier.size(34.dp)) {
+            IconButton(onClick = onBack, modifier = Modifier.size(40.dp)) {
                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
             }
             Spacer(Modifier.width(6.dp))
@@ -1588,7 +1769,7 @@ fun OfflineMapsPanel(
         Spacer(Modifier.height(10.dp))
 
         LazyColumn(
-            modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(max = 440.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             items(regions, key = { it.spec.id }) { item ->
@@ -1602,22 +1783,57 @@ fun OfflineMapsPanel(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                if (language == AppLanguage.TURKISH) item.spec.nameTr else item.spec.nameEn,
+                                if (tr) item.spec.nameTr else item.spec.nameEn,
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 14.sp
                             )
                             val detail = if (item.isDownloaded) {
                                 val mb = String.format(Locale.US, "%.1f MB", item.sizeBytes / (1024.0 * 1024.0))
-                                "$mb • ${item.poiCount} POI • ${item.roadNodesCount} yol düğümü"
+                                if (item.spec.supportsOfflineRouting) {
+                                    "$mb • ${item.poiCount} POI • ${item.roadNodesCount} ${if (tr) "yol düğümü" else "road nodes"}"
+                                } else {
+                                    "$mb • ${item.poiCount} POI • ${if (tr) "Sadece genel görünüm (çevrim dışı rota yok)" else "Overview only (no offline routing)"}"
+                                }
                             } else {
-                                "~${item.spec.estimatedMb} MB (Vektör Harita + Arama + Rota)"
+                                if (item.spec.supportsOfflineRouting) {
+                                    "~${item.spec.estimatedMb} MB (${if (tr) "Harita + Arama + Çevrim Dışı Rota" else "Map + Search + Offline Routing"})"
+                                } else {
+                                    "~${item.spec.estimatedMb} MB (${if (tr) "Genel Harita + Arama — Rota yok" else "Overview Map + Search — No Routing"})"
+                                }
                             }
                             Text(detail, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+                            if (item.isDownloaded || item.tilesState == OfflineComponentState.FAILED || item.poiState == OfflineComponentState.FAILED || item.graphState == OfflineComponentState.FAILED) {
+                                val tileTxt = componentBadge(if (tr) "Karolar" else "Tiles", item.tilesState)
+                                val poiTxt = componentBadge(if (tr) "Arama" else "POIs", item.poiState)
+                                val routeTxt = if (item.spec.supportsOfflineRouting) {
+                                    " • " + componentBadge(if (tr) "Rota Ağı" else "Roads", item.graphState)
+                                } else ""
+                                Text(
+                                    text = "$tileTxt • $poiTxt$routeTxt",
+                                    fontSize = 10.5.sp,
+                                    color = if (item.isDownloaded) OdaqColors.TrafficGreen else OdaqColors.TrafficOrange,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                            if (!item.errorMessage.isNullOrBlank()) {
+                                Text(
+                                    text = item.errorMessage,
+                                    fontSize = 11.sp,
+                                    color = OdaqColors.TrafficRed,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
                         }
 
                         when {
                             item.isDownloading -> {
-                                Text("${item.progressPercent}%", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text("${item.progressPercent}%", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                    IconButton(onClick = { onCancelDownload(item.spec.id) }, modifier = Modifier.size(34.dp)) {
+                                        Icon(Icons.Rounded.Close, contentDescription = strings.cancelLabel, tint = OdaqColors.TrafficRed, modifier = Modifier.size(18.dp))
+                                    }
+                                }
                             }
                             item.isDownloaded -> {
                                 Row {
@@ -1636,7 +1852,12 @@ fun OfflineMapsPanel(
                                     colors = ButtonDefaults.buttonColors(containerColor = OdaqColors.OdaqBlue, contentColor = Color.White),
                                     shape = RoundedCornerShape(12.dp)
                                 ) {
-                                    Text(strings.download, fontSize = 12.sp)
+                                    Text(
+                                        if (!item.errorMessage.isNullOrBlank()) {
+                                            if (tr) "Tekrar" else "Retry"
+                                        } else strings.download,
+                                        fontSize = 12.sp
+                                    )
                                 }
                             }
                         }
@@ -1655,6 +1876,18 @@ fun OfflineMapsPanel(
     }
 }
 
+private fun componentBadge(label: String, state: OfflineComponentState): String = when (state) {
+    OfflineComponentState.VERIFIED -> "$label ✓"
+    OfflineComponentState.DOWNLOADING -> "$label …"
+    OfflineComponentState.FAILED -> "$label ✕"
+    OfflineComponentState.NOT_APPLICABLE -> "$label –"
+    OfflineComponentState.NOT_INSTALLED -> "$label ○"
+}
+
+/**
+ * F12 / F13 / F14: Saved Places, Shortcuts (Home/Work/Parked Car with GPS vs Manual badge),
+ * Favorite Routes (mode/stops/avoidances preserved), Rename & Delete actions.
+ */
 @Composable
 fun SavedHubPanel(
     savedPlaces: List<SavedPlaceEntity>,
@@ -1663,12 +1896,69 @@ fun SavedHubPanel(
     language: AppLanguage,
     distanceUnit: DistanceUnit,
     onSelectSavedPlace: (SavedPlaceEntity) -> Unit,
+    onRenameSavedPlace: (id: String, type: String, newName: String) -> Unit = { _, _, _ -> },
+    onDeleteSavedPlace: (id: String, type: String) -> Unit = { _, _ -> },
     onOpenFavoriteRoute: (FavoriteRouteEntity) -> Unit,
+    onRenameFavoriteRoute: (id: Long, newTitle: String) -> Unit = { _, _ -> },
     onDeleteFavoriteRoute: (Long) -> Unit,
     onSaveParkedCar: () -> Unit,
     onBack: () -> Unit
 ) {
     val strings = OdaqStrings.of(language)
+    val tr = language == AppLanguage.TURKISH
+    var editingPlace by remember { mutableStateOf<SavedPlaceEntity?>(null) }
+    var editingRoute by remember { mutableStateOf<FavoriteRouteEntity?>(null) }
+    var editDraft by remember { mutableStateOf("") }
+
+    if (editingPlace != null) {
+        val target = editingPlace!!
+        AlertDialog(
+            onDismissRequest = { editingPlace = null },
+            title = { Text(if (tr) "Yer Adını Düzenle" else "Rename Place") },
+            text = {
+                OutlinedTextField(
+                    value = editDraft,
+                    onValueChange = { editDraft = it },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (editDraft.isNotBlank()) onRenameSavedPlace(target.id, target.type, editDraft)
+                    editingPlace = null
+                }) { Text(strings.saveLabel) }
+            },
+            dismissButton = {
+                TextButton(onClick = { editingPlace = null }) { Text(strings.cancelLabel) }
+            }
+        )
+    }
+
+    if (editingRoute != null) {
+        val target = editingRoute!!
+        AlertDialog(
+            onDismissRequest = { editingRoute = null },
+            title = { Text(if (tr) "Rota Adını Düzenle" else "Rename Route") },
+            text = {
+                OutlinedTextField(
+                    value = editDraft,
+                    onValueChange = { editDraft = it },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (editDraft.isNotBlank()) onRenameFavoriteRoute(target.id, editDraft)
+                    editingRoute = null
+                }) { Text(strings.saveLabel) }
+            },
+            dismissButton = {
+                TextButton(onClick = { editingRoute = null }) { Text(strings.cancelLabel) }
+            }
+        )
+    }
 
     Column(
         modifier = Modifier
@@ -1677,7 +1967,7 @@ fun SavedHubPanel(
             .padding(16.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack, modifier = Modifier.size(34.dp)) {
+            IconButton(onClick = onBack, modifier = Modifier.size(40.dp)) {
                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
             }
             Spacer(Modifier.width(6.dp))
@@ -1709,7 +1999,7 @@ fun SavedHubPanel(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable { onSelectSavedPlace(sp) }
-                        .padding(vertical = 8.dp),
+                        .padding(vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
@@ -1719,14 +2009,54 @@ fun SavedHubPanel(
                             "PARKED_CAR" -> Icons.Rounded.LocalParking
                             else -> Icons.Rounded.Bookmark
                         },
-                        contentDescription = null,
+                        contentDescription = sp.type,
                         tint = OdaqColors.OdaqBlue,
                         modifier = Modifier.size(20.dp)
                     )
                     Spacer(Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(sp.name, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(sp.name, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                            val typeTag = when (sp.type) {
+                                "HOME" -> strings.home
+                                "WORK" -> strings.work
+                                "PARKED_CAR" -> when (sp.source) {
+                                    "AUTO_GPS" -> if (tr) "GPS" else "GPS"
+                                    "MANUAL" -> if (tr) "Elle" else "Manual"
+                                    else -> strings.parkedCar
+                                }
+                                else -> null
+                            }
+                            if (typeTag != null) {
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = typeTag,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = OdaqColors.OdaqBlue,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(OdaqColors.OdaqBlue.copy(alpha = 0.14f))
+                                        .padding(horizontal = 5.dp, vertical = 1.dp)
+                                )
+                            }
+                        }
                         Text(sp.address, fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    IconButton(
+                        onClick = {
+                            editDraft = sp.name
+                            editingPlace = sp
+                        },
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Icon(Icons.Rounded.Edit, contentDescription = if (tr) "Düzenle" else "Edit", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                    }
+                    IconButton(
+                        onClick = { onDeleteSavedPlace(sp.id, sp.type) },
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Icon(Icons.Rounded.Delete, contentDescription = strings.delete, tint = OdaqColors.TrafficRed, modifier = Modifier.size(16.dp))
                     }
                 }
             }
@@ -1734,20 +2064,48 @@ fun SavedHubPanel(
 
         if (favoriteRoutes.isNotEmpty()) {
             Spacer(Modifier.height(12.dp))
-            SectionHeader(if (language == AppLanguage.TURKISH) "Favori Rotalar" else "Favorite Routes")
+            SectionHeader(if (tr) "Favori Rotalar" else "Favorite Routes")
             favoriteRoutes.forEach { fr ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable { onOpenFavoriteRoute(fr) }
-                        .padding(vertical = 8.dp),
+                        .padding(vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(Icons.Rounded.Directions, null, tint = OdaqColors.OdaqBlue, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(10.dp))
-                    Text(fr.title, fontSize = 13.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    IconButton(onClick = { onDeleteFavoriteRoute(fr.id) }, modifier = Modifier.size(30.dp)) {
-                        Icon(Icons.Rounded.Delete, null, tint = OdaqColors.TrafficRed, modifier = Modifier.size(16.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(fr.title, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        val modeLabel = when (fr.mode) {
+                            TransportMode.WALK.name -> strings.walk
+                            TransportMode.BIKE.name -> strings.bike
+                            else -> strings.drive
+                        }
+                        val avoidSummary = buildList {
+                            if (fr.avoidTolls) add(strings.avoidTolls)
+                            if (fr.avoidHighways) add(strings.avoidHighways)
+                            if (fr.avoidFerries) add(strings.avoidFerries)
+                        }.joinToString(" • ")
+                        Text(
+                            text = if (avoidSummary.isNotBlank()) "$modeLabel • $avoidSummary" else modeLabel,
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            editDraft = fr.title
+                            editingRoute = fr
+                        },
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Icon(Icons.Rounded.Edit, contentDescription = if (tr) "Düzenle" else "Edit", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                    }
+                    IconButton(onClick = { onDeleteFavoriteRoute(fr.id) }, modifier = Modifier.size(34.dp)) {
+                        Icon(Icons.Rounded.Delete, contentDescription = strings.delete, tint = OdaqColors.TrafficRed, modifier = Modifier.size(16.dp))
                     }
                 }
             }
@@ -1758,7 +2116,7 @@ fun SavedHubPanel(
         Spacer(Modifier.height(6.dp))
         if (tripStats.isEmpty()) {
             Text(
-                if (language == AppLanguage.TURKISH) "Henüz tamamlanan yolculuk yok." else "No completed trips yet.",
+                if (tr) "Henüz tamamlanan yolculuk yok." else "No completed trips yet.",
                 fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -1786,8 +2144,13 @@ fun SavedHubPanel(
 }
 
 /**
- * Clean, categorized consumer Settings panel.
- * Strictly zero API keys, zero server URLs, zero developer or admin controls.
+ * Clean, categorized consumer Settings panel (zero API keys, zero server URLs, zero developer/admin settings).
+ * - F11: Separate Traffic Overlay vs Traffic-Aware Routing toggles.
+ * - F15: Separate "Clear History" vs "Full Reset" with explicit confirmation dialogs.
+ * - F16: Visible & functional Location History (default OFF) and Battery Saver switches.
+ * - F21: Honest TTS voice pack missing notice + install link.
+ * - F22: Rich update card (version, size, TR/EN release notes, single-flight button, indeterminate/percent progress, cancel).
+ * - F23: Transparent Privacy & Data section + opt-in Anonymous Usage Metrics toggle + Reset Device ID.
  */
 @Composable
 fun SettingsPanel(
@@ -1797,18 +2160,126 @@ fun SettingsPanel(
     onLayerChange: (MapLayerType) -> Unit,
     onDistanceUnitChange: (DistanceUnit) -> Unit,
     onTrafficToggle: (Boolean) -> Unit,
+    onTrafficRoutingToggle: (Boolean) -> Unit = {},
     onVoiceToggle: (Boolean) -> Unit,
+    onInstallTtsData: () -> Unit = {},
     onSpeedAlertToggle: (Boolean) -> Unit,
     onBatterySaverToggle: (Boolean) -> Unit,
     onHistoryToggle: (Boolean) -> Unit,
+    onAnonymousTelemetryToggle: (Boolean) -> Unit = {},
+    onResetDeviceId: () -> Unit = {},
     onOpenOffline: () -> Unit,
     onOpenSavedHub: () -> Unit,
     onCheckUpdates: () -> Unit,
     onInstallUpdate: () -> Unit,
+    onCancelUpdate: () -> Unit = {},
+    onClearHistory: (alsoDisableHistory: Boolean) -> Unit = {},
+    onFullReset: () -> Unit = {},
     onClearData: () -> Unit,
     onBack: () -> Unit
 ) {
     val strings = OdaqStrings.of(state.language)
+    val tr = state.language == AppLanguage.TURKISH
+    var showClearHistoryDialog by remember { mutableStateOf(false) }
+    var alsoDisableHistoryChecked by remember { mutableStateOf(false) }
+    var showFullResetDialog by remember { mutableStateOf(false) }
+    var showPrivacyDetailsDialog by remember { mutableStateOf(false) }
+
+    if (showClearHistoryDialog) {
+        AlertDialog(
+            onDismissRequest = { showClearHistoryDialog = false },
+            title = { Text(if (tr) "Geçmişi Temizle" else "Clear History") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        if (tr)
+                            "Son aramalar, yerel konum geçmişi ve yolculuk istatistikleri silinecek. Kayıtlı yerler (Ev/İş/Park/Favoriler), favori rotalar ve çevrim dışı haritalar korunur."
+                        else
+                            "Recent searches, local location history, and trip statistics will be deleted. Saved places (Home/Work/Parked/Favorites), favorite routes, and offline maps are kept.",
+                        fontSize = 13.sp
+                    )
+                    if (state.locationHistoryEnabled) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.clickable { alsoDisableHistoryChecked = !alsoDisableHistoryChecked }
+                        ) {
+                            Checkbox(
+                                checked = alsoDisableHistoryChecked,
+                                onCheckedChange = { alsoDisableHistoryChecked = it }
+                            )
+                            Text(
+                                if (tr) "Gelecekteki yerel konum kaydını da kapat" else "Also disable future local location history",
+                                fontSize = 12.5.sp
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onClearHistory(alsoDisableHistoryChecked)
+                    showClearHistoryDialog = false
+                }) {
+                    Text(if (tr) "Geçmişi Sil" else "Clear History", color = OdaqColors.TrafficRed, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearHistoryDialog = false }) { Text(strings.cancelLabel) }
+            }
+        )
+    }
+
+    if (showFullResetDialog) {
+        AlertDialog(
+            onDismissRequest = { showFullResetDialog = false },
+            title = { Text(if (tr) "Uygulamayı Tamamen Sıfırla" else "Full App Reset") },
+            text = {
+                Text(
+                    if (tr)
+                        "Bu işlem geri alınamaz. Kayıtlı tüm yerler (Ev/İş/Park/Favoriler), favori rotalar, geçmiş, indirilen tüm çevrim dışı haritalar, önbellekler, tercihler ve anonim cihaz kimliği tamamen silinecektir."
+                    else
+                        "This action cannot be undone. All saved places (Home/Work/Parked/Favorites), favorite routes, history, downloaded offline maps, caches, preferences, and anonymous device ID will be permanently deleted.",
+                    fontSize = 13.sp
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onFullReset()
+                    showFullResetDialog = false
+                }) {
+                    Text(if (tr) "Tamamen Sıfırla" else "Full Reset", color = OdaqColors.TrafficRed, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showFullResetDialog = false }) { Text(strings.cancelLabel) }
+            }
+        )
+    }
+
+    if (showPrivacyDetailsDialog) {
+        AlertDialog(
+            onDismissRequest = { showPrivacyDetailsDialog = false },
+            title = { Text(strings.privacyTitle) },
+            text = {
+                Text(
+                    if (tr)
+                        "• Yerel Saklama: Kayıtlı yerler, favori rotalar, arama geçmişi ve isteğe bağlı konum geçmişi (varsayılan KAPALI) cihazdaki yerel SQLite veritabanında tutulur ve bulut yedeklemeye dahil edilmez.\n\n" +
+                            "• Çevrim İçi İstekler: Çevrim içi arama, harita ve rota hesaplama sırasında yalnızca aktif sorgu/koordinat bilgileri OpenFreeMap, EOxCloudless, Valhalla FOSSGIS, Overture CDN, ArcGIS, Photon, Nominatim, Overpass, Wikipedia ve ODAQ Proxy (TomTom Orbis / Google Places) servislerine iletilir.\n\n" +
+                            "• Anonim Cihaz Sayımı: Varsayılan KAPALI olan bu seçenek yalnızca açıldığında rastgele bir cihaz kimliğiyle günlük/aylık aktif cihaz sayımına katılır; sunucuda kişisel konum geçmişi tutulmaz."
+                    else
+                        "• Local Storage: Saved places, favorite routes, recent searches, and opt-in location history (OFF by default) are stored locally in device SQLite and excluded from cloud backups.\n\n" +
+                            "• Online Requests: Online map, search, and routing send only active query/route coordinates to OpenFreeMap, EOxCloudless, Valhalla FOSSGIS, Overture CDN, ArcGIS, Photon, Nominatim, Overpass, Wikipedia, and ODAQ Proxy (TomTom Orbis / Google Places).\n\n" +
+                            "• Anonymous Usage Metrics: OFF by default; only when enabled does the app send a random device ID for aggregate active-device counts. Personal location history is never stored on our server.",
+                    fontSize = 12.5.sp
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showPrivacyDetailsDialog = false }) {
+                    Text(if (tr) "Tamam" else "OK")
+                }
+            }
+        )
+    }
 
     Column(
         modifier = Modifier
@@ -1818,7 +2289,7 @@ fun SettingsPanel(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack, modifier = Modifier.size(34.dp)) {
+            IconButton(onClick = onBack, modifier = Modifier.size(40.dp)) {
                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
             }
             Spacer(Modifier.width(6.dp))
@@ -1835,7 +2306,7 @@ fun SettingsPanel(
             )
         }
 
-        // 1. Appearance & Theme (Auto / Light / Dark / AMOLED)
+        // 1. Appearance & Theme
         SectionHeader(strings.sectionAppearance)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
             ToggleChip(strings.themeAuto, state.themeMode == MapThemeMode.AUTO, Modifier.weight(1f)) { onThemeChange(MapThemeMode.AUTO) }
@@ -1844,10 +2315,41 @@ fun SettingsPanel(
             ToggleChip(strings.themeAmoled, state.themeMode == MapThemeMode.AMOLED, Modifier.weight(1f)) { onThemeChange(MapThemeMode.AMOLED) }
         }
 
-        // 2. Navigation (Voice & Speed)
+        // 2. Navigation, Traffic & Power (F11, F16, F21)
         SectionHeader(strings.sectionNavTraffic)
         SettingSwitchRow(strings.voiceGuidance, state.voiceEnabled, onVoiceToggle)
+        if (state.voiceEnabled && (state.ttsLanguageStatus == TtsLanguageStatus.MISSING_DATA || state.ttsLanguageStatus == TtsLanguageStatus.NOT_SUPPORTED)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(OdaqColors.TrafficOrange.copy(alpha = 0.14f))
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
+            ) {
+                Text(
+                    text = if (tr) "Cihazda Türkçe ses paketi eksik." else "Voice language pack missing on this device.",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(onClick = onInstallTtsData) {
+                    Text(if (tr) "Yükle" else "Install", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
         SettingSwitchRow(strings.speedAlerts, state.speedAlertsEnabled, onSpeedAlertToggle)
+        SettingSwitchRow(
+            if (tr) "Haritada Trafik Renkleri" else "Show Traffic on Map",
+            state.trafficOverlayEnabled,
+            onTrafficToggle
+        )
+        SettingSwitchRow(
+            if (tr) "Rotada Canlı Trafik Kullan" else "Use Live Traffic in Routing",
+            state.trafficRoutingEnabled,
+            onTrafficRoutingToggle
+        )
+        SettingSwitchRow(strings.batterySaver, state.batterySaverEnabled, onBatterySaverToggle)
 
         // 3. Distance Units & Language
         SectionHeader(strings.unitsLabel)
@@ -1862,9 +2364,40 @@ fun SettingsPanel(
 
         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
 
-        // 4. Updates & Local Data
+        // 4. Data & Privacy (F15, F16, F23)
+        SectionHeader(strings.sectionDataPrivacy)
+        SettingSwitchRow(strings.locationHistory, state.locationHistoryEnabled, onHistoryToggle)
+        SettingSwitchRow(
+            if (tr) "Anonim Kullanım Sayımı (İsteğe Bağlı)" else "Anonymous Usage Metrics (Opt-in)",
+            state.anonymousTelemetryEnabled,
+            onAnonymousTelemetryToggle
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(
+                onClick = { showPrivacyDetailsDialog = true },
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(Icons.Rounded.PrivacyTip, null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(if (tr) "Veri Akışı" else "Data Policy", fontSize = 12.5.sp)
+            }
+            OutlinedButton(
+                onClick = onResetDeviceId,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Text(if (tr) "Kimliği Yenile" else "Rotate ID", fontSize = 12.5.sp)
+            }
+        }
+
+        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+
+        // 5. Updates (F22)
+        SectionHeader(strings.sectionApp)
         OutlinedButton(
             onClick = onCheckUpdates,
+            enabled = !state.isUpdateDownloading,
             shape = RoundedCornerShape(14.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -1875,27 +2408,101 @@ fun SettingsPanel(
         state.updateStatusMessage?.let { msg ->
             Text(msg, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        if (state.availableUpdate != null) {
-            Button(
-                onClick = onInstallUpdate,
-                colors = ButtonDefaults.buttonColors(containerColor = OdaqColors.OdaqBlue, contentColor = Color.White),
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth()
+        state.availableUpdate?.let { upd ->
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Text("v${state.availableUpdate.versionName} İndir ve Kur")
+                val sizeInfo = upd.sizeLabel.ifBlank {
+                    if (upd.sizeBytes > 0L) String.format(Locale.US, "%.1f MB", upd.sizeBytes / (1024.0 * 1024.0)) else ""
+                }
+                Text(
+                    text = if (sizeInfo.isNotBlank()) "v${upd.versionName} • $sizeInfo" else "v${upd.versionName}",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp
+                )
+                val notes = if (tr) upd.releaseNotesTr else upd.releaseNotesEn
+                if (notes.isNotBlank()) {
+                    Text(notes, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Button(
+                        onClick = onInstallUpdate,
+                        enabled = !state.isUpdateDownloading,
+                        colors = ButtonDefaults.buttonColors(containerColor = OdaqColors.OdaqBlue, contentColor = Color.White),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(
+                            if (state.isUpdateDownloading) {
+                                if (tr) "İndiriliyor…" else "Downloading…"
+                            } else {
+                                if (tr) "v${upd.versionName} İndir ve Kur" else "Download & Install v${upd.versionName}"
+                            },
+                            fontSize = 13.sp
+                        )
+                    }
+                    if (state.isUpdateDownloading) {
+                        OutlinedButton(
+                            onClick = onCancelUpdate,
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Text(strings.cancelLabel, fontSize = 12.5.sp)
+                        }
+                    }
+                }
             }
         }
-        state.updateDownloadProgress?.let { pct ->
-            LinearProgressIndicator(progress = { pct / 100f }, modifier = Modifier.fillMaxWidth())
+        state.updateDownloadProgress?.let { prog ->
+            if (prog.percent != null) {
+                LinearProgressIndicator(
+                    progress = { prog.percent / 100f },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text("${prog.percent}%", fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                // F22: Indeterminate bar when Content-Length is unknown — never fake 100%!
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                val mbRead = String.format(Locale.US, "%.1f MB", prog.bytesRead / (1024.0 * 1024.0))
+                Text(
+                    if (tr) "İndirilen: $mbRead" else "Downloaded: $mbRead",
+                    fontSize = 11.5.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
 
-        TextButton(
-            onClick = onClearData,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Icon(Icons.Rounded.Delete, null, tint = OdaqColors.TrafficRed, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(strings.clearAllData, color = OdaqColors.TrafficRed, fontSize = 13.sp)
+        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+
+        // 6. Distinct History Clear vs Full Reset (F15)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(
+                onClick = {
+                    alsoDisableHistoryChecked = false
+                    showClearHistoryDialog = true
+                },
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Text(strings.clearAllData, fontSize = 12.5.sp)
+            }
+            TextButton(
+                onClick = { showFullResetDialog = true },
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(Icons.Rounded.Delete, null, tint = OdaqColors.TrafficRed, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    if (tr) "Tam Sıfırlama" else "Full Reset",
+                    color = OdaqColors.TrafficRed,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
         }
     }
 }

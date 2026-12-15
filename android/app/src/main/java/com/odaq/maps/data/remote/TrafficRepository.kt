@@ -22,7 +22,7 @@ import java.util.concurrent.ConcurrentHashMap
  * Proxy-backed Live Traffic repository powered by server-side TomTom Orbis Maps Traffic API.
  * - Zero API keys stored on client devices.
  * - Zero fake or stale traffic data ever displayed as live.
- * - Seamlessly informs user when offline or when free server quota falls back to core navigation.
+ * - F15: Exposes clearCache() for verifiable Full Reset.
  */
 class TrafficRepository(
     private val proxyClient: OdaqProxyClient
@@ -32,6 +32,10 @@ class TrafficRepository(
     private val cacheTtlMs = 2 * 60 * 1000L
 
     fun getTrafficFlowTileUrl(): String? = proxyClient.getTrafficTileUrlTemplate()
+
+    fun clearCache() {
+        incidentCache.clear()
+    }
 
     suspend fun fetchIncidentsForViewport(
         minLat: Double,
@@ -97,7 +101,7 @@ class TrafficRepository(
 
         val url = proxyClient.getIncidentsUrl(bbox, if (language == AppLanguage.TURKISH) "tr-TR" else "en-GB")
         runCatching {
-            val (code, body) = proxyClient.executeGet(url)
+            val (code, body) = proxyClient.executeGetCancellable(url)
             if (code == 429) {
                 return@withContext TrafficState(
                     status = TrafficProviderStatus.QUOTA_EXCEEDED,

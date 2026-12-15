@@ -107,15 +107,15 @@ object OdaqMapStyleBuilder {
             isDark -> "#2B5DAA"
             else -> "#C8DDF9"
         }
-        val labelColor = if (isDark || isSatellite) "#F4F6FA" else "#151C26"
-        val subLabelColor = if (isDark || isSatellite) "#BAC6D8" else "#3C4859"
+        val labelColor = if (isDark || isSatellite) "#FFFFFF" else "#151C26"
+        val subLabelColor = if (isDark || isSatellite) "#D4E0F0" else "#3C4859"
         val labelHalo = when {
-            isSatellite -> "#090D14"
-            amoled -> "#05070B"
-            isDark -> "#0D131E"
+            isSatellite -> "#060910"
+            amoled -> "#020408"
+            isDark -> "#0A0F18"
             else -> "#F5F7FA"
         }
-        val roadLabelColor = if (isDark || isSatellite) "#DCE4F0" else "#232D3B"
+        val roadLabelColor = if (isDark || isSatellite) "#EDF3FB" else "#232D3B"
 
         val satelliteSource = if (isSatellite) {
             """

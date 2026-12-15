@@ -37,6 +37,7 @@ object OdaqColors {
     // Authentic ODAQ Brand Palette — cobalt blue, obsidian, deep navy-graphite, off-white
     // Strictly zero purple, zero neon or glowing effects
     val OdaqBlue = Color(0xFF055BFF)
+    val OdaqBlueLight = Color(0xFF5398FF)
     val OdaqBlueSoft = Color(0xFF1B6EF3)
     val OdaqBluePressed = Color(0xFF0446C8)
     val OdaqBlueRoute = Color(0xFF0B63F6)
@@ -45,19 +46,19 @@ object OdaqColors {
     val PureBlack = Color(0xFF000000)
     val Obsidian = Color(0xFF0B1018)
     val GraphiteDark = Color(0xFF131B29)
-    val GraphiteMid = Color(0xFF1D273A)
-    val GraphiteBorder = Color(0xFF2B384F)
+    val GraphiteMid = Color(0xFF1E293D)
+    val GraphiteBorder = Color(0xFF34445F)
 
     val AmoledSurface = Color(0xFF090C11)
-    val AmoledVariant = Color(0xFF141922)
-    val AmoledBorder = Color(0xFF232B3A)
+    val AmoledVariant = Color(0xFF161C27)
+    val AmoledBorder = Color(0xFF2B364A)
 
     val OffWhite = Color(0xFFF4F6FA)
     val OffWhiteElevated = Color(0xFFFFFFFF)
     val OffWhiteVariant = Color(0xFFE9EEF5)
     val OffWhiteBorder = Color(0xFFD2DBE6)
     val SlateTextLight = Color(0xFF475569)
-    val SlateTextDark = Color(0xFF9AA8BC)
+    val SlateTextDark = Color(0xFFBCC9DC)
 
     // Traffic indicators (balanced green / orange / red)
     val TrafficGreen = Color(0xFF18B567)
@@ -66,7 +67,7 @@ object OdaqColors {
 }
 
 private val OdaqDarkColorScheme = darkColorScheme(
-    primary = OdaqColors.OdaqBlue,
+    primary = OdaqColors.OdaqBlueLight,
     onPrimary = Color.White,
     secondary = OdaqColors.OdaqBlueSoft,
     onSecondary = Color.White,
@@ -81,7 +82,7 @@ private val OdaqDarkColorScheme = darkColorScheme(
 )
 
 private val OdaqAmoledColorScheme = darkColorScheme(
-    primary = OdaqColors.OdaqBlue,
+    primary = OdaqColors.OdaqBlueLight,
     onPrimary = Color.White,
     secondary = OdaqColors.OdaqBlueSoft,
     onSecondary = Color.White,
@@ -133,18 +134,20 @@ fun OdaqMapsTheme(
         else -> OdaqLightColorScheme
     }
     CompositionLocalProvider(LocalOdaqAmoled provides (darkTheme && amoled)) {
-        MaterialTheme(
-            colorScheme = scheme,
-            content = content
-        )
+        MaterialTheme(colorScheme = scheme) {
+            CompositionLocalProvider(
+                androidx.compose.material3.LocalContentColor provides scheme.onSurface,
+                content = content
+            )
+        }
     }
 }
 
 /**
  * Premium ODAQ Liquid Glass 2.0 Surface:
- * - Controlled high-readability frosted opacity (90-94%) so map labels behind panels NEVER bleed through.
+ * - Controlled high-readability frosted opacity (90-96%) so map labels behind panels NEVER bleed through.
  * - Multi-stop vertical depth gradient + crisp 1dp top-lit specular hairline border + natural ambient shadow.
- * - Engineered for locked 60/90/120 Hz performance over OpenGL ES MapView without cross-surface blur flicker.
+ * - Explicitly provides LocalContentColor so dark/AMOLED text and icons are always high contrast.
  */
 @Composable
 fun LiquidGlassPanel(
@@ -160,26 +163,26 @@ fun LiquidGlassPanel(
     val bgBrush = when {
         isDark && isAmoled -> Brush.verticalGradient(
             colors = listOf(
-                Color(0xF50B0E14),
-                Color(0xF7000000)
+                Color(0xF70C1017),
+                Color(0xFA020306)
             )
         )
         isDark && highContrastHud -> Brush.verticalGradient(
             colors = listOf(
-                Color(0xF4162032),
-                Color(0xF40E1522)
+                Color(0xF5162032),
+                Color(0xF50E1522)
             )
         )
         isDark -> Brush.verticalGradient(
             colors = listOf(
-                Color(0xF0172133),
-                Color(0xEE101724)
+                Color(0xF4182235),
+                Color(0xF2101725)
             )
         )
         else -> Brush.verticalGradient(
             colors = listOf(
-                Color(0xF5FFFFFF),
-                Color(0xF0F1F4F9)
+                Color(0xF7FFFFFF),
+                Color(0xF2F1F4F9)
             )
         )
     }
@@ -187,14 +190,14 @@ fun LiquidGlassPanel(
     val borderBrush = when {
         isDark && isAmoled -> Brush.verticalGradient(
             colors = listOf(
-                Color(0x36FFFFFF),
-                Color(0x14FFFFFF)
+                Color(0x40FFFFFF),
+                Color(0x18FFFFFF)
             )
         )
         isDark -> Brush.verticalGradient(
             colors = listOf(
-                Color(0x3DFFFFFF),
-                Color(0x14FFFFFF)
+                Color(0x45FFFFFF),
+                Color(0x18FFFFFF)
             )
         )
         else -> Brush.verticalGradient(
@@ -206,20 +209,23 @@ fun LiquidGlassPanel(
     }
 
     val shadowColor = if (isDark) Color(0x99000000) else Color(0x380F172A)
+    val panelContentColor = if (isDark) OdaqColors.OffWhite else OdaqColors.Obsidian
 
-    Box(
-        modifier = modifier
-            .shadow(
-                elevation = elevation,
-                shape = shape,
-                ambientColor = shadowColor,
-                spotColor = shadowColor
-            )
-            .clip(shape)
-            .background(bgBrush)
-            .border(BorderStroke(1.dp, borderBrush), shape),
-        content = content
-    )
+    CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides panelContentColor) {
+        Box(
+            modifier = modifier
+                .shadow(
+                    elevation = elevation,
+                    shape = shape,
+                    ambientColor = shadowColor,
+                    spotColor = shadowColor
+                )
+                .clip(shape)
+                .background(bgBrush)
+                .border(BorderStroke(1.dp, borderBrush), shape),
+            content = content
+        )
+    }
 }
 
 /**

@@ -3,11 +3,15 @@ package com.odaq.maps
 import com.odaq.maps.data.model.AppLanguage
 import com.odaq.maps.data.model.DistanceUnit
 import com.odaq.maps.data.model.GeoPoint
-import java.util.Calendar
 import com.odaq.maps.data.model.MapLayerType
+import com.odaq.maps.data.model.PlaceResult
+import com.odaq.maps.data.model.SearchScope
+import com.odaq.maps.data.remote.SearchRepository
 import com.odaq.maps.map.OdaqMapStyleBuilder
 import com.odaq.maps.util.GeoMath
+import java.util.Calendar
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -89,6 +93,34 @@ class GeoMathTest {
         assertEquals(false, GeoMath.parseOsmOpeningHoursStatus("Mo-Fr 09:00-18:00", wednesdayAt(20)))
         assertEquals(true, GeoMath.parseOsmOpeningHoursStatus("18:00-02:00", wednesdayAt(23)))
         assertEquals(false, GeoMath.parseOsmOpeningHoursStatus("Mo-Su 09:00-18:00; We off", wednesdayAt(10)))
+    }
+
+    @Test
+    fun turkishSearchFoldingAndOverpassPosixRegexWork() {
+        assertEquals("kizilay ankara", SearchRepository.foldTurkish("Kızılay, Ankara"))
+        assertEquals("file metal yapi sanayii", SearchRepository.foldTurkish("FİLE METAL YAPI SANAYİİ"))
+        assertEquals("saray kahramankazan", SearchRepository.cleanTurkishAddressQuery("Saray Mahallesi Kahramankazan"))
+
+        val regex = SearchRepository.buildOverpassPosixRegex("file metal")
+        assertFalse("POSIX regex must never contain Java \\Q", regex.contains("\\Q"))
+        assertFalse("POSIX regex must never contain Java \\E", regex.contains("\\E"))
+        assertTrue(Regex(regex, RegexOption.IGNORE_CASE).containsMatchIn("FİLE METAL YAPI SANAYİİ"))
+    }
+
+    @Test
+    fun searchRankingPrioritizesTrueTurkishAddressOverFillerNoise() {
+        val ankara = GeoPoint(39.92077, 32.85411)
+        val noise = PlaceResult("n1", "Mahallesi", "Ahvatyaka, İskilip, Çorum", 40.73, 34.47)
+        val realMatch = PlaceResult("r1", "Saray", "Saray, Kahramankazan, Ankara", 40.041, 32.635)
+
+        val ranked = SearchRepository.rankAndDedupe(
+            query = "saray mahallesi kahramankazan",
+            userOrigin = ankara,
+            scope = SearchScope.NEARBY,
+            primary = listOf(noise, realMatch),
+            secondary = emptyList()
+        )
+        assertEquals("r1", ranked.first().id)
     }
 
     @Test

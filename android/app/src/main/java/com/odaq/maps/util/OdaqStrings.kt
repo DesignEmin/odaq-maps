@@ -91,7 +91,13 @@ data class UiStrings(
     val sectionApp: String,
     val helpTitle: String,
     val helpNote: String,
-    val suggestedNearYou: String
+    val suggestedNearYou: String,
+    val scopeNearby: String,
+    val scopeMapArea: String,
+    val scopeTurkeyWide: String,
+    val expandSearchWide: String,
+    val resultsCountLabel: String,
+    val searchButton: String
 )
 
 object OdaqStrings {
@@ -184,7 +190,13 @@ object OdaqStrings {
         sectionApp = "Uygulama ve Güncellemeler",
         helpTitle = "Yardım ve Destek",
         helpNote = "ODAQ MAPS resmi indirme ve yardım merkezi: designemin.github.io/odaq-maps",
-        suggestedNearYou = "Yakınınız için Hızlı Erişim"
+        suggestedNearYou = "Yakınınız için Hızlı Erişim",
+        scopeNearby = "Yakınımda",
+        scopeMapArea = "Harita Alanı",
+        scopeTurkeyWide = "Tüm Türkiye",
+        expandSearchWide = "Tüm Türkiye'de Genişlet",
+        resultsCountLabel = "sonuç",
+        searchButton = "Ara"
     )
 
     private val en = UiStrings(
@@ -276,7 +288,13 @@ object OdaqStrings {
         sectionApp = "App & Updates",
         helpTitle = "Help & Support",
         helpNote = "ODAQ MAPS official download & help center: designemin.github.io/odaq-maps",
-        suggestedNearYou = "Quick Access Near You"
+        suggestedNearYou = "Quick Access Near You",
+        scopeNearby = "Near Me",
+        scopeMapArea = "Map Area",
+        scopeTurkeyWide = "All Türkiye",
+        expandSearchWide = "Expand Nationwide",
+        resultsCountLabel = "results",
+        searchButton = "Search"
     )
 
     fun of(language: AppLanguage): UiStrings = if (language == AppLanguage.TURKISH) tr else en

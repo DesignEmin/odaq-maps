@@ -28,8 +28,10 @@ import com.odaq.maps.data.model.PlaceResult
 import com.odaq.maps.data.model.PoiCategory
 import com.odaq.maps.data.model.RouteManeuver
 import com.odaq.maps.data.model.RouteOptions
+import com.odaq.maps.data.model.SearchScope
 import com.odaq.maps.data.model.TrafficState
 import com.odaq.maps.data.model.TransportMode
+import com.odaq.maps.data.remote.SearchRepository
 import com.odaq.maps.map.OdaqMapStyleBuilder
 import com.odaq.maps.navigation.GpsFix
 import com.odaq.maps.navigation.NavigationForegroundService
@@ -104,6 +106,7 @@ data class OdaqUiState(
     val gpsFix: GpsFix? = null,
     val gpsSignalLost: Boolean = false,
     val searchQuery: String = "",
+    val searchScope: SearchScope = SearchScope.NEARBY,
     val isSearching: Boolean = false,
     val searchResults: List<PlaceResult> = emptyList(),
     val activeCategory: PoiCategory? = null,
@@ -425,6 +428,16 @@ class OdaqViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(sheetMode = mode) }
     }
 
+    fun setSearchScope(scope: SearchScope) {
+        _uiState.update { it.copy(searchScope = scope) }
+        val activeCat = _uiState.value.activeCategory
+        val q = _uiState.value.searchQuery.trim()
+        when {
+            activeCat != null -> searchNearbyCategory(activeCat)
+            q.length >= 2 -> submitSearch(q)
+        }
+    }
+
     fun updateSearchQuery(query: String) {
         _uiState.update { it.copy(searchQuery = query, activeCategory = null) }
         searchJob?.cancel()
@@ -432,8 +445,12 @@ class OdaqViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update { it.copy(searchResults = emptyList(), isSearching = false) }
             return
         }
+        val instantLocal = matchLocalSavedAndRecent(query)
+        if (instantLocal.isNotEmpty()) {
+            _uiState.update { it.copy(searchResults = instantLocal) }
+        }
         searchJob = viewModelScope.launch {
-            delay(380L)
+            delay(280L)
             executeSearch(query)
         }
     }
@@ -446,16 +463,61 @@ class OdaqViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private fun matchLocalSavedAndRecent(query: String): List<PlaceResult> {
+        val folded = SearchRepository.foldTurkish(query)
+        if (folded.length < 2) return emptyList()
+        val anchor = _uiState.value.gpsFix?.let { GeoPoint(it.lat, it.lon) } ?: lastMapCenter
+        val savedHits = savedPlaces.value.mapNotNull { sp ->
+            val hay = SearchRepository.foldTurkish("${sp.name} ${sp.address}")
+            if (hay.contains(folded)) {
+                PlaceResult(
+                    id = "saved_${sp.id}",
+                    name = sp.name,
+                    address = sp.address,
+                    lat = sp.lat,
+                    lon = sp.lon,
+                    category = sp.category.ifBlank { sp.type },
+                    distanceMeters = GeoMath.distanceMeters(anchor.lat, anchor.lon, sp.lat, sp.lon)
+                )
+            } else null
+        }
+        val recentHits = recentSearches.value.mapNotNull { rec ->
+            val hay = SearchRepository.foldTurkish("${rec.placeName} ${rec.address}")
+            if (hay.contains(folded)) {
+                PlaceResult(
+                    id = "rec_${rec.lat}_${rec.lon}",
+                    name = rec.placeName,
+                    address = rec.address,
+                    lat = rec.lat,
+                    lon = rec.lon,
+                    distanceMeters = GeoMath.distanceMeters(anchor.lat, anchor.lon, rec.lat, rec.lon)
+                )
+            } else null
+        }
+        return (savedHits + recentHits).distinctBy { it.id }.take(5)
+    }
+
     private suspend fun executeSearch(query: String) {
         _uiState.update { it.copy(isSearching = true, sheetMode = MainSheetMode.SEARCH) }
-        val near = _uiState.value.gpsFix?.let { GeoPoint(it.lat, it.lon) } ?: lastMapCenter
-        val results = app.searchRepository.search(
+        val userGps = _uiState.value.gpsFix?.let { GeoPoint(it.lat, it.lon) }
+        val scope = _uiState.value.searchScope
+        val onlineResults = app.searchRepository.search(
             query = query,
-            near = near,
+            near = userGps,
             language = _uiState.value.language,
-            isOnline = _uiState.value.isOnline
+            isOnline = _uiState.value.isOnline,
+            mapCenter = lastMapCenter,
+            scope = scope
         )
-        _uiState.update { it.copy(isSearching = false, searchResults = results) }
+        val localSaved = matchLocalSavedAndRecent(query)
+        val merged = SearchRepository.rankAndDedupe(
+            query = query,
+            userOrigin = userGps ?: lastMapCenter,
+            scope = scope,
+            primary = onlineResults,
+            secondary = localSaved
+        )
+        _uiState.update { it.copy(isSearching = false, searchResults = merged) }
     }
 
     fun searchNearbyCategory(category: PoiCategory) {
@@ -469,10 +531,15 @@ class OdaqViewModel(application: Application) : AndroidViewModel(application) {
                     searchQuery = if (it.language == AppLanguage.TURKISH) category.trLabel else category.enLabel
                 )
             }
-            val center = _uiState.value.gpsFix?.let { GeoPoint(it.lat, it.lon) } ?: lastMapCenter
+            val center = when (_uiState.value.searchScope) {
+                SearchScope.MAP_AREA -> lastMapCenter
+                else -> _uiState.value.gpsFix?.let { GeoPoint(it.lat, it.lon) } ?: lastMapCenter
+            }
+            val radius = if (_uiState.value.searchScope == SearchScope.TURKEY_WIDE) 12_000 else 4_000
             val results = app.searchRepository.searchNearbyCategory(
                 category = category,
                 center = center,
+                radiusMeters = radius,
                 isOnline = _uiState.value.isOnline
             )
             _uiState.update { it.copy(isSearching = false, searchResults = results) }

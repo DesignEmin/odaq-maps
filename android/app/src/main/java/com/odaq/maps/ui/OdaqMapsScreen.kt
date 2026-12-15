@@ -462,9 +462,11 @@ fun OdaqMapsScreen(
                     isPhoneTopSearch -> Modifier
                         .align(Alignment.TopCenter)
                         .statusBarsPadding()
+                        .navigationBarsPadding()
                         .imePadding()
                         .padding(horizontal = 10.dp, vertical = 8.dp)
                         .fillMaxWidth()
+                        .heightIn(max = (config.screenHeightDp * 0.86f).dp)
                     state.sheetMode == MainSheetMode.EXPLORE -> Modifier
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()
@@ -532,6 +534,7 @@ fun OdaqMapsScreen(
                                 },
                                 onSearchFocus = { viewModel.openSheet(MainSheetMode.SEARCH) },
                                 onQueryChange = { viewModel.updateSearchQuery(it) },
+                                onSearchScopeChange = { viewModel.setSearchScope(it) },
                                 onSubmitSearch = { viewModel.submitSearch() },
                                 onVoiceSearch = onVoiceSearchRequest,
                                 onCategoryClick = { viewModel.searchNearbyCategory(it) },

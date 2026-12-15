@@ -50,10 +50,12 @@ import androidx.compose.material.icons.rounded.LocalHospital
 import androidx.compose.material.icons.rounded.LocalMall
 import androidx.compose.material.icons.rounded.LocalParking
 import androidx.compose.material.icons.rounded.LocalPharmacy
+import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Navigation
 import androidx.compose.material.icons.rounded.Place
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
@@ -76,6 +78,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -91,6 +94,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -110,6 +114,7 @@ import com.odaq.maps.data.model.OfflineRegionSpec
 import com.odaq.maps.data.model.OfflineRegionStatus
 import com.odaq.maps.data.model.PlaceResult
 import com.odaq.maps.data.model.PoiCategory
+import com.odaq.maps.data.model.SearchScope
 import com.odaq.maps.data.model.TrafficProviderStatus
 import com.odaq.maps.data.model.TransportMode
 import com.odaq.maps.navigation.GpsFix
@@ -138,6 +143,7 @@ fun ExploreAndSearchPanel(
     onCycleDetent: () -> Unit,
     onSearchFocus: () -> Unit,
     onQueryChange: (String) -> Unit,
+    onSearchScopeChange: (SearchScope) -> Unit,
     onSubmitSearch: () -> Unit,
     onVoiceSearch: () -> Unit,
     onCategoryClick: (PoiCategory) -> Unit,
@@ -152,6 +158,7 @@ fun ExploreAndSearchPanel(
     onCloseSearch: () -> Unit
 ) {
     val strings = OdaqStrings.of(state.language)
+    val accentBlue = if (isDark) OdaqColors.OdaqBlueLight else OdaqColors.OdaqBlue
     val hasParkedCar = savedPlaces.any { it.type == "PARKED_CAR" }
     val isSearchMode = state.sheetMode == MainSheetMode.SEARCH
     val focusRequester = remember { FocusRequester() }
@@ -188,7 +195,7 @@ fun ExploreAndSearchPanel(
                         .width(40.dp)
                         .height(4.dp)
                         .clip(RoundedCornerShape(2.dp))
-                        .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f))
+                        .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f))
                 )
             }
         }
@@ -222,7 +229,7 @@ fun ExploreAndSearchPanel(
             }
         }
 
-        // Search Row: Clean "Nereye gidiyoruz?" pill bar (compact in EXPLORE, full-focus in SEARCH)
+        // Search Row: Clean "Nereye gidiyoruz?" pill bar (compact in EXPLORE, text-adaptive full-focus in SEARCH)
         if (!isSearchMode) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -234,15 +241,15 @@ fun ExploreAndSearchPanel(
                         .weight(1f)
                         .height(48.dp)
                         .clip(RoundedCornerShape(18.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.82f))
-                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f), RoundedCornerShape(18.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f))
+                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(18.dp))
                         .clickable { onSearchFocus() }
                         .padding(horizontal = 14.dp)
                 ) {
                     Icon(
                         Icons.Rounded.Search,
                         contentDescription = null,
-                        tint = OdaqColors.OdaqBlue,
+                        tint = accentBlue,
                         modifier = Modifier.size(20.dp)
                     )
                     Spacer(Modifier.width(10.dp))
@@ -259,7 +266,7 @@ fun ExploreAndSearchPanel(
                         Icon(
                             Icons.Rounded.Mic,
                             contentDescription = "Voice Search",
-                            tint = OdaqColors.OdaqBlue,
+                            tint = accentBlue,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -270,7 +277,7 @@ fun ExploreAndSearchPanel(
                         modifier = Modifier
                             .size(48.dp)
                             .clip(RoundedCornerShape(16.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.82f))
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f))
                             .clickable { onOpenSettings() },
                         contentAlignment = Alignment.Center
                     ) {
@@ -321,14 +328,14 @@ fun ExploreAndSearchPanel(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(14.dp))
-                                .background(if (selected) OdaqColors.OdaqBlue else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.75f))
+                                .background(if (selected) OdaqColors.OdaqBlue else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.82f))
                                 .clickable { onCategoryClick(cat) }
                                 .padding(horizontal = 12.dp, vertical = 8.dp)
                         ) {
                             Icon(
                                 imageVector = categoryIcon(cat),
                                 contentDescription = null,
-                                tint = if (selected) Color.White else OdaqColors.OdaqBlue,
+                                tint = if (selected) Color.White else accentBlue,
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(Modifier.width(6.dp))
@@ -368,17 +375,17 @@ fun ExploreAndSearchPanel(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(14.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f))
+                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
                                     .clickable {
                                         onSelectPlace(PlaceResult(sp.id, sp.name, sp.address, sp.lat, sp.lon, sp.category))
                                     }
                                     .padding(horizontal = 12.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(Icons.Rounded.Bookmark, null, tint = OdaqColors.OdaqBlue, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Rounded.Bookmark, null, tint = accentBlue, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(10.dp))
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(sp.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(sp.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     if (sp.address.isNotBlank()) {
                                         Text(sp.address, fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
@@ -416,7 +423,7 @@ fun ExploreAndSearchPanel(
                                 Icon(Icons.Rounded.History, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(10.dp))
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(rec.placeName, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(rec.placeName, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     if (rec.address.isNotBlank()) {
                                         Text(rec.address, fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
@@ -427,16 +434,22 @@ fun ExploreAndSearchPanel(
                 }
             }
         } else {
-            // ACTIVE SEARCH MODE — Top-anchored keyboard-safe input & results
+            // ACTIVE SEARCH MODE — Top-anchored keyboard-safe, text-adaptive & location-scoped search
             OutlinedTextField(
                 value = state.searchQuery,
                 onValueChange = { onQueryChange(it) },
+                textStyle = TextStyle(
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface
+                ),
                 placeholder = {
                     Text(
                         strings.searchHint,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        fontSize = 15.sp
+                        fontSize = 15.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 },
                 leadingIcon = {
@@ -445,26 +458,50 @@ fun ExploreAndSearchPanel(
                         keyboardController?.hide()
                         onCloseSearch()
                     }) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = MaterialTheme.colorScheme.onSurface)
+                        Icon(
+                            Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "Back",
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
                     }
                 },
                 trailingIcon = {
-                    Row {
-                        if (state.searchQuery.isNotEmpty()) {
-                            IconButton(onClick = { onQueryChange("") }) {
-                                Icon(Icons.Rounded.Close, contentDescription = null)
-                            }
+                    if (state.searchQuery.isNotEmpty()) {
+                        IconButton(onClick = { onQueryChange("") }) {
+                            Icon(
+                                Icons.Rounded.Close,
+                                contentDescription = "Clear",
+                                tint = MaterialTheme.colorScheme.onSurface
+                            )
                         }
+                    } else {
                         IconButton(onClick = onVoiceSearch) {
-                            Icon(Icons.Rounded.Mic, contentDescription = "Voice Search", tint = OdaqColors.OdaqBlue)
+                            Icon(
+                                Icons.Rounded.Mic,
+                                contentDescription = "Voice Search",
+                                tint = accentBlue
+                            )
                         }
                     }
                 },
-                singleLine = true,
+                singleLine = false,
+                minLines = 1,
+                maxLines = 3,
                 shape = RoundedCornerShape(18.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = OdaqColors.OdaqBlue,
-                    unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+                    focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                    unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                    cursorColor = accentBlue,
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f),
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
+                    focusedBorderColor = accentBlue,
+                    unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.65f),
+                    focusedPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    unfocusedPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    focusedLeadingIconColor = MaterialTheme.colorScheme.onSurface,
+                    unfocusedLeadingIconColor = MaterialTheme.colorScheme.onSurface,
+                    focusedTrailingIconColor = MaterialTheme.colorScheme.onSurface,
+                    unfocusedTrailingIconColor = MaterialTheme.colorScheme.onSurface
                 ),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = {
@@ -483,39 +520,73 @@ fun ExploreAndSearchPanel(
 
             Spacer(Modifier.height(8.dp))
 
-            // Compact category pills inside Search mode
+            // Location Scope Selector Row (Near Me • Map Area • All Türkiye)
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                PoiCategory.entries.forEach { cat ->
-                    val selected = state.activeCategory == cat
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (selected) OdaqColors.OdaqBlue else MaterialTheme.colorScheme.surfaceVariant)
-                            .clickable {
-                                keyboardController?.hide()
-                                onCategoryClick(cat)
-                            }
-                            .padding(horizontal = 10.dp, vertical = 6.dp)
-                    ) {
-                        Icon(
-                            imageVector = categoryIcon(cat),
-                            contentDescription = null,
-                            tint = if (selected) Color.White else OdaqColors.OdaqBlue,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(Modifier.width(5.dp))
-                        Text(
-                            text = if (state.language == AppLanguage.TURKISH) cat.trLabel else cat.enLabel,
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface
-                        )
+                SearchScopeChip(
+                    icon = Icons.Rounded.MyLocation,
+                    label = strings.scopeNearby,
+                    selected = state.searchScope == SearchScope.NEARBY,
+                    accentBlue = accentBlue,
+                    modifier = Modifier.weight(1f),
+                    onClick = { onSearchScopeChange(SearchScope.NEARBY) }
+                )
+                SearchScopeChip(
+                    icon = Icons.Rounded.Map,
+                    label = strings.scopeMapArea,
+                    selected = state.searchScope == SearchScope.MAP_AREA,
+                    accentBlue = accentBlue,
+                    modifier = Modifier.weight(1f),
+                    onClick = { onSearchScopeChange(SearchScope.MAP_AREA) }
+                )
+                SearchScopeChip(
+                    icon = Icons.Rounded.Public,
+                    label = strings.scopeTurkeyWide,
+                    selected = state.searchScope == SearchScope.TURKEY_WIDE,
+                    accentBlue = accentBlue,
+                    modifier = Modifier.weight(1f),
+                    onClick = { onSearchScopeChange(SearchScope.TURKEY_WIDE) }
+                )
+            }
+
+            // Show quick POI category pills when query is short; collapse once typing so results get maximum space
+            if (state.searchQuery.trim().length < 2) {
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    PoiCategory.entries.forEach { cat ->
+                        val selected = state.activeCategory == cat
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (selected) OdaqColors.OdaqBlue else MaterialTheme.colorScheme.surfaceVariant)
+                                .clickable {
+                                    keyboardController?.hide()
+                                    onCategoryClick(cat)
+                                }
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                        ) {
+                            Icon(
+                                imageVector = categoryIcon(cat),
+                                contentDescription = null,
+                                tint = if (selected) Color.White else accentBlue,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(Modifier.width(5.dp))
+                            Text(
+                                text = if (state.language == AppLanguage.TURKISH) cat.trLabel else cat.enLabel,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface
+                            )
+                        }
                     }
                 }
             }
@@ -523,33 +594,95 @@ fun ExploreAndSearchPanel(
             Spacer(Modifier.height(8.dp))
 
             if (state.isSearching) {
-                Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = OdaqColors.OdaqBlue, modifier = Modifier.size(26.dp), strokeWidth = 2.5.dp)
+                LinearProgressIndicator(
+                    color = accentBlue,
+                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                )
+                Spacer(Modifier.height(6.dp))
+            }
+
+            if (state.searchResults.isNotEmpty()) {
+                val activeScopeLabel = when (state.searchScope) {
+                    SearchScope.NEARBY -> strings.scopeNearby
+                    SearchScope.MAP_AREA -> strings.scopeMapArea
+                    SearchScope.TURKEY_WIDE -> strings.scopeTurkeyWide
                 }
-            } else if (state.searchResults.isNotEmpty()) {
-                LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "${state.searchResults.size} ${strings.resultsCountLabel} • $activeScopeLabel",
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (state.searchScope != SearchScope.TURKEY_WIDE) {
+                        Text(
+                            text = strings.expandSearchWide,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = accentBlue,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { onSearchScopeChange(SearchScope.TURKEY_WIDE) }
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                ) {
                     items(state.searchResults, key = { it.id }) { place ->
                         PlaceRowItem(
                             place = place,
                             language = state.language,
-                            distanceUnit = state.distanceUnit
+                            distanceUnit = state.distanceUnit,
+                            accentBlue = accentBlue
                         ) {
                             focusManager.clearFocus()
                             keyboardController?.hide()
                             onSelectPlace(place)
                         }
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
                     }
                 }
-            } else if (state.searchQuery.length >= 2) {
-                Text(
-                    text = strings.noResults,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier.padding(vertical = 14.dp)
-                )
-            } else if (recentSearches.isNotEmpty()) {
+            } else if (!state.isSearching && state.searchQuery.trim().length >= 2) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = strings.noResults,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                    if (state.searchScope != SearchScope.TURKEY_WIDE) {
+                        Spacer(Modifier.height(8.dp))
+                        Button(
+                            onClick = { onSearchScopeChange(SearchScope.TURKEY_WIDE) },
+                            colors = ButtonDefaults.buttonColors(containerColor = OdaqColors.OdaqBlue, contentColor = Color.White),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(Icons.Rounded.Public, null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(strings.expandSearchWide, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            } else if (!state.isSearching && recentSearches.isNotEmpty()) {
                 Text(
                     text = strings.recentSearches,
                     fontSize = 12.sp,
@@ -557,7 +690,11 @@ fun ExploreAndSearchPanel(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(bottom = 4.dp)
                 )
-                LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp)) {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                ) {
                     items(recentSearches, key = { it.query }) { rec ->
                         Row(
                             modifier = Modifier
@@ -581,7 +718,7 @@ fun ExploreAndSearchPanel(
                             Icon(Icons.Rounded.History, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(10.dp))
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(rec.placeName, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(rec.placeName, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 if (rec.address.isNotBlank()) {
                                     Text(rec.address, fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
@@ -591,6 +728,42 @@ fun ExploreAndSearchPanel(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SearchScopeChip(
+    icon: ImageVector,
+    label: String,
+    selected: Boolean,
+    accentBlue: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (selected) OdaqColors.OdaqBlue else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.8f))
+            .clickable { onClick() }
+            .padding(horizontal = 8.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = if (selected) Color.White else accentBlue,
+            modifier = Modifier.size(14.dp)
+        )
+        Spacer(Modifier.width(4.dp))
+        Text(
+            text = label,
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -685,7 +858,7 @@ fun PlaceDetailPanel(
                             text = place.category,
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = OdaqColors.OdaqBlue,
+                            color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(OdaqColors.OdaqBlue.copy(alpha = 0.14f))
@@ -755,7 +928,7 @@ fun PlaceDetailPanel(
                     ) {
                         Icon(Icons.Rounded.Call, null, tint = OdaqColors.OdaqBlue, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("${strings.phone}: $phone", fontSize = 12.sp, color = OdaqColors.OdaqBlue, fontWeight = FontWeight.Medium)
+                        Text("${strings.phone}: $phone", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium)
                     }
                 }
                 place.website?.let { url ->
@@ -768,7 +941,7 @@ fun PlaceDetailPanel(
                     ) {
                         Icon(Icons.Rounded.Language, null, tint = OdaqColors.OdaqBlue, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text(url, fontSize = 12.sp, color = OdaqColors.OdaqBlue, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(url, fontSize = 12.sp, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -897,7 +1070,7 @@ fun RoutePreviewPanel(
                             .background(OdaqColors.OdaqBlue.copy(alpha = 0.2f)),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text("${idx + 1}", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = OdaqColors.OdaqBlue)
+                        Text("${idx + 1}", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                     }
                     Spacer(Modifier.width(8.dp))
                     Text(
@@ -972,7 +1145,7 @@ fun RoutePreviewPanel(
 
         if (state.isRouting) {
             Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = OdaqColors.OdaqBlue)
+                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
             }
         } else if (state.routes.isNotEmpty()) {
             state.routes.forEachIndexed { idx, route ->
@@ -1076,7 +1249,7 @@ private fun RouteOptionCard(
                 GeoMath.formatEta(route.durationSeconds),
                 fontSize = 14.5.sp,
                 fontWeight = FontWeight.Bold,
-                color = OdaqColors.OdaqBlue
+                color = MaterialTheme.colorScheme.primary
             )
             Text(
                 strings.arrivalLabel,
@@ -1153,7 +1326,7 @@ fun OfflineMapsPanel(
 
                         when {
                             item.isDownloading -> {
-                                Text("${item.progressPercent}%", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = OdaqColors.OdaqBlue)
+                                Text("${item.progressPercent}%", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                             }
                             item.isDownloaded -> {
                                 Row {
@@ -1181,7 +1354,7 @@ fun OfflineMapsPanel(
                         Spacer(Modifier.height(6.dp))
                         LinearProgressIndicator(
                             progress = { item.progressPercent / 100f },
-                            color = OdaqColors.OdaqBlue,
+                            color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp))
                         )
                     }
@@ -1305,7 +1478,7 @@ fun SavedHubPanel(
                 "${GeoMath.formatDistance(totalMeters, language, distanceUnit)} • $totalMin dk (${tripStats.size})",
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
-                color = OdaqColors.OdaqBlue
+                color = MaterialTheme.colorScheme.primary
             )
             tripStats.take(5).forEach { stat ->
                 val maxSpd = GeoMath.formatSpeedValue(stat.maxSpeedKmh.toInt(), distanceUnit)
@@ -1363,7 +1536,7 @@ fun SettingsPanel(
                 "v${BuildConfig.VERSION_NAME}",
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = OdaqColors.OdaqBlue,
+                color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))
                     .background(OdaqColors.OdaqBlue.copy(alpha = 0.14f))
@@ -1487,14 +1660,14 @@ private fun SettingsLinkRow(icon: ImageVector, label: String, onClick: () -> Uni
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f))
             .clickable { onClick() }
             .padding(horizontal = 12.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, null, tint = OdaqColors.OdaqBlue, modifier = Modifier.size(18.dp))
+        Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(10.dp))
-        Text(label, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+        Text(label, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
         Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
     }
 }
@@ -1505,7 +1678,7 @@ private fun SettingSwitchRow(label: String, checked: Boolean, onCheckedChange: (
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, fontSize = 13.5.sp, modifier = Modifier.weight(1f))
+        Text(label, fontSize = 13.5.sp, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
@@ -1519,6 +1692,7 @@ private fun PlaceRowItem(
     place: PlaceResult,
     language: AppLanguage,
     distanceUnit: DistanceUnit,
+    accentBlue: Color = MaterialTheme.colorScheme.primary,
     onClick: () -> Unit
 ) {
     Row(
@@ -1530,25 +1704,53 @@ private fun PlaceRowItem(
     ) {
         Box(
             modifier = Modifier
-                .size(34.dp)
+                .size(36.dp)
                 .clip(CircleShape)
-                .background(OdaqColors.OdaqBlue.copy(alpha = 0.14f)),
+                .background(accentBlue.copy(alpha = 0.16f)),
             contentAlignment = Alignment.Center
         ) {
-            Icon(Icons.Rounded.Place, null, tint = OdaqColors.OdaqBlue, modifier = Modifier.size(18.dp))
+            Icon(Icons.Rounded.Place, null, tint = accentBlue, modifier = Modifier.size(19.dp))
         }
         Spacer(Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
-            Text(place.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(place.address, fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                text = place.name,
+                fontSize = 14.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (place.address.isNotBlank()) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = place.address,
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (place.category.isNotBlank()) {
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    text = place.category,
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = accentBlue,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
         place.distanceMeters?.let { dist ->
             Spacer(Modifier.width(8.dp))
             Text(
                 GeoMath.formatDistance(dist, language, distanceUnit),
-                fontSize = 11.5.sp,
-                color = OdaqColors.OdaqBlue,
-                fontWeight = FontWeight.SemiBold
+                fontSize = 12.sp,
+                color = accentBlue,
+                fontWeight = FontWeight.Bold
             )
         }
     }
@@ -1564,15 +1766,22 @@ private fun QuickShortcutChip(
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.78f))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f))
             .clickable { onClick() }
             .padding(horizontal = 12.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center
     ) {
-        Icon(icon, null, tint = OdaqColors.OdaqBlue, modifier = Modifier.size(16.dp))
+        Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
         Spacer(Modifier.width(6.dp))
-        Text(label, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            text = label,
+            fontSize = 12.5.sp,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 

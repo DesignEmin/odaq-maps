@@ -37,6 +37,12 @@ enum class MapOrientationMode {
     HEADING_UP
 }
 
+enum class SearchScope {
+    NEARBY,
+    MAP_AREA,
+    TURKEY_WIDE
+}
+
 enum class AppLanguage(val code: String, val localeTag: String) {
     TURKISH("tr", "tr-TR"),
     ENGLISH("en", "en-US")

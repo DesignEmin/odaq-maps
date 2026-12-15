@@ -2,11 +2,11 @@ package com.odaq.maps.data.remote
 
 import com.odaq.maps.BuildConfig
 import com.odaq.maps.data.local.OdaqMapsDao
-import com.odaq.maps.data.local.OdaqPreferences
 import com.odaq.maps.data.model.AppLanguage
 import com.odaq.maps.data.model.GeoPoint
 import com.odaq.maps.data.model.PlaceResult
 import com.odaq.maps.data.model.PoiCategory
+import com.odaq.maps.data.model.SearchScope
 import com.odaq.maps.util.GeoMath
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -15,6 +15,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -26,20 +27,21 @@ import okhttp3.FormBody
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import java.net.URLEncoder
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import kotlin.math.ln
 
 /**
- * Multi-engine parallel search repository engineered for rich Türkiye & global POI/address coverage:
+ * High-recall multi-engine parallel search repository engineered for Türkiye & global POI/address coverage:
  * 1. Direct coordinates (offline & online)
- * 2. Local Room offline POI index
- * 3. TomTom Fuzzy Search v2 (when free TomTom API key is configured — broad commercial Turkish POIs & companies)
- * 4. ArcGIS World Geocoder Suggest + Resolve (forStorage=false, transient interactive display — rich Turkish shops/POIs/addresses)
- * 5. Photon (Elasticsearch prefix/fuzzy autocomplete over OSM)
- * 6. Nominatim (TR-prioritized + global fallback with extratags)
- * 7. Overpass local regex fallback for industrial/OSM business names missed by geocoders
+ * 2. Local Room offline POI index (Turkish diacritic-tolerant)
+ * 3. Server-proxied TomTom Orbis Places & Fuzzy Search (when enabled via ODAQ ADMIN)
+ * 4. Esri ArcGIS World Geocoder Triple Pass (Suggest+Resolve + Direct Full Address + POI Category, forStorage=false)
+ * 5. Photon (Komoot Elasticsearch OSM autocomplete)
+ * 6. Nominatim (TR-prioritized + Turkish address-normalized retry + global fallback with extratags)
+ * 7. Overpass OSM multi-tag POSIX regex (name/alt_name/brand/operator/official_name, 45km metro radius, Turkish-folding)
+ * 8. Wikipedia TR/EN Geosearch (landmarks, neighborhoods, districts, universities, hospitals, parks)
  */
 class SearchRepository(
     private val httpClient: OkHttpClient,
@@ -62,10 +64,19 @@ class SearchRepository(
         query: String,
         near: GeoPoint?,
         language: AppLanguage,
-        isOnline: Boolean
+        isOnline: Boolean,
+        mapCenter: GeoPoint? = null,
+        scope: SearchScope = SearchScope.NEARBY
     ): List<PlaceResult> = withContext(Dispatchers.IO) {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) return@withContext emptyList()
+
+        val distanceAnchor = near ?: mapCenter
+        val biasPoint = when (scope) {
+            SearchScope.MAP_AREA -> mapCenter ?: near
+            SearchScope.NEARBY -> near ?: mapCenter
+            SearchScope.TURKEY_WIDE -> null
+        }
 
         // 1. Direct coordinate detection (instant offline & online)
         GeoMath.parseCoordinates(trimmed)?.let { coord ->
@@ -79,28 +90,35 @@ class SearchRepository(
                     lat = coord.lat,
                     lon = coord.lon,
                     category = "coordinate",
-                    distanceMeters = near?.let { GeoMath.distanceMeters(it, coord) },
+                    distanceMeters = distanceAnchor?.let { GeoMath.distanceMeters(it, coord) },
                     isOffline = !isOnline
                 )
             )
         }
 
-        // 2. Local offline Room POI index
-        val offlineMatches = dao.searchOfflinePois(trimmed.lowercase(Locale("tr")), 15).map { entity ->
-            PlaceResult(
-                id = entity.id,
-                name = entity.name,
-                address = entity.address,
-                lat = entity.lat,
-                lon = entity.lon,
-                category = entity.category,
-                openingHours = entity.openingHours,
-                phone = entity.phone,
-                website = entity.website,
-                distanceMeters = near?.let { GeoMath.distanceMeters(it.lat, it.lon, entity.lat, entity.lon) },
-                isOffline = true
-            )
-        }.sortedBy { it.distanceMeters ?: Double.MAX_VALUE }
+        // 2. Local offline Room POI index (raw + folded query)
+        val rawLower = trimmed.lowercase(Locale("tr"))
+        val foldedLower = foldTurkish(trimmed)
+        val offlineRaw = dao.searchOfflinePois(rawLower, 15)
+        val offlineFolded = if (foldedLower != rawLower) dao.searchOfflinePois(foldedLower, 15) else emptyList()
+        val offlineMatches = (offlineRaw + offlineFolded)
+            .distinctBy { it.id }
+            .map { entity ->
+                PlaceResult(
+                    id = entity.id,
+                    name = entity.name,
+                    address = entity.address,
+                    lat = entity.lat,
+                    lon = entity.lon,
+                    category = entity.category,
+                    openingHours = entity.openingHours,
+                    phone = entity.phone,
+                    website = entity.website,
+                    distanceMeters = distanceAnchor?.let { GeoMath.distanceMeters(it.lat, it.lon, entity.lat, entity.lon) },
+                    isOffline = true
+                )
+            }
+            .sortedBy { it.distanceMeters ?: Double.MAX_VALUE }
 
         if (!isOnline) {
             return@withContext offlineMatches
@@ -109,40 +127,66 @@ class SearchRepository(
         val cfg = proxyClient.refreshConfig(force = false)
         val orbisEnabled = !cfg.maintenanceMode && cfg.features.orbisSearch
 
-        val cacheKey = "${trimmed.lowercase(Locale("tr"))}_${near?.let { "${(it.lat * 20).toInt()}_${(it.lon * 20).toInt()}" } ?: "g"}_${language.code}_$orbisEnabled"
+        val cacheKey = "${foldedLower}_${scope.name}_${biasPoint?.let { "${(it.lat * 20).toInt()}_${(it.lon * 20).toInt()}" } ?: "w"}_${language.code}_$orbisEnabled"
         searchCache[cacheKey]?.let { (ts, cached) ->
             if (System.currentTimeMillis() - ts < cacheTtlMs) {
-                return@withContext mergeAndRank(trimmed, near, cached, offlineMatches)
+                return@withContext rankAndDedupe(trimmed, distanceAnchor, scope, cached, offlineMatches)
             }
         }
 
-        // 3. Fan-out parallel multi-engine search (Server-proxied TomTom Orbis + ArcGIS + Photon + Nominatim + Overpass)
+        val secondaryMapBias = if (
+            scope == SearchScope.NEARBY &&
+            near != null &&
+            mapCenter != null &&
+            GeoMath.distanceMeters(near, mapCenter) > 5_000.0
+        ) mapCenter else null
+
+        // 3. Fan-out parallel multi-engine search across all open & proxied sources
         val combinedOnline = coroutineScope {
             val tomtomDef = async {
                 if (orbisEnabled) {
-                    runCatching { queryProxyOrbisSearch(trimmed, near, language) }.getOrDefault(emptyList())
+                    runCatching { queryProxyOrbisSearch(trimmed, biasPoint, distanceAnchor, language) }
+                        .getOrDefault(emptyList())
                 } else emptyList()
             }
             val arcgisDef = async {
-                runCatching { queryArcGisSuggestAndResolve(trimmed, near) }.getOrDefault(emptyList())
+                runCatching {
+                    queryArcGisTriplePass(trimmed, biasPoint, secondaryMapBias, distanceAnchor, scope)
+                }.getOrDefault(emptyList())
             }
             val photonDef = async {
-                runCatching { queryPhoton(trimmed, near) }.getOrDefault(emptyList())
+                runCatching { queryPhoton(trimmed, biasPoint, distanceAnchor) }
+                    .getOrDefault(emptyList())
             }
             val nominatimDef = async {
-                runCatching { queryNominatimSmart(trimmed, near, language) }.getOrDefault(emptyList())
+                runCatching { queryNominatimSmart(trimmed, biasPoint, distanceAnchor, language, scope) }
+                    .getOrDefault(emptyList())
+            }
+            val overpassDef = async {
+                val overpassCenter = biasPoint ?: mapCenter ?: near
+                if (trimmed.length >= 3 && overpassCenter != null) {
+                    withTimeoutOrNull(5200L) {
+                        val radius = if (scope == SearchScope.MAP_AREA) 28_000 else 45_000
+                        runCatching { queryOverpassByName(trimmed, overpassCenter, distanceAnchor, radius) }
+                            .getOrDefault(emptyList())
+                    }.orEmpty()
+                } else emptyList()
+            }
+            val wikiDef = async {
+                if (trimmed.length >= 3) {
+                    withTimeoutOrNull(3500L) {
+                        runCatching { queryWikipediaGeosearch(trimmed, distanceAnchor, language) }
+                            .getOrDefault(emptyList())
+                    }.orEmpty()
+                } else emptyList()
             }
 
-            val firstPass = listOf(tomtomDef, arcgisDef, photonDef, nominatimDef).awaitAll().flatten()
-
-            val overpassExtra = if (trimmed.length >= 3 && firstPass.size < 4 && near != null) {
-                runCatching { queryOverpassByName(trimmed, near) }.getOrDefault(emptyList())
-            } else emptyList()
-
-            firstPass + overpassExtra
+            listOf(tomtomDef, arcgisDef, photonDef, nominatimDef, overpassDef, wikiDef)
+                .awaitAll()
+                .flatten()
         }
 
-        val ranked = mergeAndRank(trimmed, near, combinedOnline, offlineMatches)
+        val ranked = rankAndDedupe(trimmed, distanceAnchor, scope, combinedOnline, offlineMatches)
         if (ranked.isNotEmpty()) {
             searchCache[cacheKey] = System.currentTimeMillis() to ranked
         }
@@ -154,16 +198,17 @@ class SearchRepository(
      */
     private fun queryProxyOrbisSearch(
         query: String,
-        near: GeoPoint?,
+        biasPoint: GeoPoint?,
+        distanceAnchor: GeoPoint?,
         language: AppLanguage
     ): List<PlaceResult> {
-        val url = proxyClient.getSearchUrl(query, near?.lat, near?.lon, language.localeTag)
+        val url = proxyClient.getSearchUrl(query, biasPoint?.lat, biasPoint?.lon, language.localeTag)
         val (code, body) = proxyClient.executeGet(url)
         if (code !in 200..299) return emptyList()
-        return parseTomTomSearchResults(body, near)
+        return parseTomTomSearchResults(body, distanceAnchor)
     }
 
-    private fun parseTomTomSearchResults(body: String, near: GeoPoint?): List<PlaceResult> {
+    private fun parseTomTomSearchResults(body: String, distanceAnchor: GeoPoint?): List<PlaceResult> {
         val root = json.parseToJsonElement(body).jsonObject
         val arr = root["results"]?.jsonArray ?: return emptyList()
         return arr.mapNotNull { el ->
@@ -191,31 +236,115 @@ class SearchRepository(
                 category = category,
                 phone = phone,
                 website = website,
-                distanceMeters = near?.let { GeoMath.distanceMeters(it.lat, it.lon, lat, lon) },
+                distanceMeters = distanceAnchor?.let { GeoMath.distanceMeters(it.lat, it.lon, lat, lon) },
                 isOffline = false
             )
         }
     }
 
     /**
-     * Esri ArcGIS World Geocoder transient interactive search (forStorage=false, never persisted to offline DB).
-     * Excels at Turkish prefix autocomplete & commercial chains/addresses near user's GPS.
+     * Esri ArcGIS World Geocoder Triple Pass (forStorage=false, transient interactive display):
+     * 1. Suggest + magicKey resolve (prefix autocomplete)
+     * 2. Direct findAddressCandidates (full Turkish multi-word addresses/neighborhoods that `suggest` misses)
+     * 3. POI-focused findAddressCandidates (commercial businesses, offices, shops, cafes, factories)
+     * 4. Optional secondary map-center pass when user panned map away from GPS
      */
+    private suspend fun queryArcGisTriplePass(
+        query: String,
+        biasPoint: GeoPoint?,
+        secondaryMapBias: GeoPoint?,
+        distanceAnchor: GeoPoint?,
+        scope: SearchScope
+    ): List<PlaceResult> = coroutineScope {
+        val useTurkeyFilter = scope == SearchScope.TURKEY_WIDE ||
+            biasPoint == null ||
+            isLikelyInTurkey(biasPoint)
+        val cleaned = cleanTurkishAddressQuery(query)
+
+        val suggestDef = async {
+            runCatching {
+                queryArcGisSuggestAndResolve(query, biasPoint, distanceAnchor, useTurkeyFilter)
+            }.getOrDefault(emptyList())
+        }
+        val directAddressDef = async {
+            runCatching {
+                queryArcGisCandidates(
+                    singleLine = query,
+                    magicKey = null,
+                    biasPoint = biasPoint,
+                    distanceAnchor = distanceAnchor,
+                    maxLocations = 10,
+                    category = null,
+                    useTurkeyFilter = useTurkeyFilter
+                )
+            }.getOrDefault(emptyList())
+        }
+        val directPoiDef = async {
+            runCatching {
+                queryArcGisCandidates(
+                    singleLine = query,
+                    magicKey = null,
+                    biasPoint = biasPoint,
+                    distanceAnchor = distanceAnchor,
+                    maxLocations = 8,
+                    category = "POI",
+                    useTurkeyFilter = useTurkeyFilter
+                )
+            }.getOrDefault(emptyList())
+        }
+        val cleanedDef = async {
+            if (cleaned.length >= 3 && cleaned != foldTurkish(query)) {
+                runCatching {
+                    queryArcGisCandidates(
+                        singleLine = cleaned,
+                        magicKey = null,
+                        biasPoint = biasPoint,
+                        distanceAnchor = distanceAnchor,
+                        maxLocations = 6,
+                        category = null,
+                        useTurkeyFilter = useTurkeyFilter
+                    )
+                }.getOrDefault(emptyList())
+            } else emptyList()
+        }
+        val mapAreaExtraDef = async {
+            if (secondaryMapBias != null) {
+                runCatching {
+                    queryArcGisCandidates(
+                        singleLine = query,
+                        magicKey = null,
+                        biasPoint = secondaryMapBias,
+                        distanceAnchor = distanceAnchor,
+                        maxLocations = 6,
+                        category = "POI",
+                        useTurkeyFilter = isLikelyInTurkey(secondaryMapBias)
+                    )
+                }.getOrDefault(emptyList())
+            } else emptyList()
+        }
+
+        listOf(suggestDef, directAddressDef, directPoiDef, cleanedDef, mapAreaExtraDef)
+            .awaitAll()
+            .flatten()
+    }
+
     private suspend fun queryArcGisSuggestAndResolve(
         query: String,
-        near: GeoPoint?
+        biasPoint: GeoPoint?,
+        distanceAnchor: GeoPoint?,
+        useTurkeyFilter: Boolean
     ): List<PlaceResult> = coroutineScope {
         val suggestBuilder = "https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/suggest"
             .toHttpUrl().newBuilder()
             .addQueryParameter("text", query)
             .addQueryParameter("f", "json")
-            .addQueryParameter("maxSuggestions", "7")
+            .addQueryParameter("maxSuggestions", "8")
 
-        if (near != null) {
-            suggestBuilder.addQueryParameter("location", String.format(Locale.US, "%.5f,%.5f", near.lon, near.lat))
-            if (isLikelyInTurkey(near)) {
-                suggestBuilder.addQueryParameter("countryCode", "TUR")
-            }
+        if (biasPoint != null) {
+            suggestBuilder.addQueryParameter("location", String.format(Locale.US, "%.5f,%.5f", biasPoint.lon, biasPoint.lat))
+        }
+        if (useTurkeyFilter) {
+            suggestBuilder.addQueryParameter("countryCode", "TUR")
         }
 
         val sugReq = Request.Builder()
@@ -229,30 +358,36 @@ class SearchRepository(
             root["suggestions"]?.jsonArray.orEmpty()
         }
 
-        if (suggestions.isEmpty()) {
-            // Direct candidate fallback if suggest returned empty (e.g. full multi-word query)
-            return@coroutineScope queryArcGisCandidates(query, null, near, maxLocations = 6)
-        }
+        if (suggestions.isEmpty()) return@coroutineScope emptyList()
 
-        // Resolve top 6 suggestions in parallel using magicKey (forStorage=false by default)
-        val resolved = suggestions.take(6).map { el ->
+        suggestions.take(8).map { el ->
             async {
                 val obj = el.jsonObject
                 val text = obj["text"]?.jsonPrimitive?.content ?: return@async emptyList()
                 val magicKey = obj["magicKey"]?.jsonPrimitive?.content
-                runCatching { queryArcGisCandidates(text, magicKey, near, maxLocations = 1) }
-                    .getOrDefault(emptyList())
+                runCatching {
+                    queryArcGisCandidates(
+                        singleLine = text,
+                        magicKey = magicKey,
+                        biasPoint = biasPoint,
+                        distanceAnchor = distanceAnchor,
+                        maxLocations = 1,
+                        category = null,
+                        useTurkeyFilter = useTurkeyFilter
+                    )
+                }.getOrDefault(emptyList())
             }
         }.awaitAll().flatten()
-
-        resolved
     }
 
     private fun queryArcGisCandidates(
         singleLine: String,
         magicKey: String?,
-        near: GeoPoint?,
-        maxLocations: Int
+        biasPoint: GeoPoint?,
+        distanceAnchor: GeoPoint?,
+        maxLocations: Int,
+        category: String?,
+        useTurkeyFilter: Boolean
     ): List<PlaceResult> {
         val urlBuilder = "https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates"
             .toHttpUrl().newBuilder()
@@ -262,10 +397,18 @@ class SearchRepository(
             .addQueryParameter("maxLocations", maxLocations.toString())
             .addQueryParameter("outFields", "PlaceName,Place_addr,Type,Phone,URL")
 
+        if (!category.isNullOrBlank()) {
+            urlBuilder.addQueryParameter("category", category)
+        }
         if (!magicKey.isNullOrBlank()) {
             urlBuilder.addQueryParameter("magicKey", magicKey)
-        } else if (near != null) {
-            urlBuilder.addQueryParameter("location", String.format(Locale.US, "%.5f,%.5f", near.lon, near.lat))
+        } else {
+            if (biasPoint != null) {
+                urlBuilder.addQueryParameter("location", String.format(Locale.US, "%.5f,%.5f", biasPoint.lon, biasPoint.lat))
+            }
+            if (useTurkeyFilter) {
+                urlBuilder.addQueryParameter("countryCode", "TUR")
+            }
         }
 
         val req = Request.Builder()
@@ -301,7 +444,7 @@ class SearchRepository(
                     category = type,
                     phone = phone,
                     website = website,
-                    distanceMeters = near?.let { GeoMath.distanceMeters(it.lat, it.lon, lat, lon) },
+                    distanceMeters = distanceAnchor?.let { GeoMath.distanceMeters(it.lat, it.lon, lat, lon) },
                     isOffline = false
                 )
             }
@@ -311,13 +454,18 @@ class SearchRepository(
     /**
      * Photon (Komoot Elasticsearch OSM autocomplete) — great for prefix & fuzzy OSM search on user phones.
      */
-    private fun queryPhoton(query: String, near: GeoPoint?): List<PlaceResult> {
+    private fun queryPhoton(
+        query: String,
+        biasPoint: GeoPoint?,
+        distanceAnchor: GeoPoint?
+    ): List<PlaceResult> {
         val urlBuilder = "https://photon.komoot.io/api/".toHttpUrl().newBuilder()
             .addQueryParameter("q", query)
-            .addQueryParameter("limit", "10")
-        if (near != null) {
-            urlBuilder.addQueryParameter("lat", String.format(Locale.US, "%.5f", near.lat))
-            urlBuilder.addQueryParameter("lon", String.format(Locale.US, "%.5f", near.lon))
+            .addQueryParameter("limit", "15")
+            .addQueryParameter("lang", "default")
+        if (biasPoint != null) {
+            urlBuilder.addQueryParameter("lat", String.format(Locale.US, "%.5f", biasPoint.lat))
+            urlBuilder.addQueryParameter("lon", String.format(Locale.US, "%.5f", biasPoint.lon))
         }
 
         val req = Request.Builder()
@@ -339,9 +487,12 @@ class SearchRepository(
                     ?: props["street"]?.jsonPrimitive?.content
                     ?: return@mapNotNull null
                 val address = listOfNotNull(
-                    props["street"]?.jsonPrimitive?.content,
-                    props["district"]?.jsonPrimitive?.content,
-                    props["city"]?.jsonPrimitive?.content,
+                    listOfNotNull(
+                        props["street"]?.jsonPrimitive?.content,
+                        props["housenumber"]?.jsonPrimitive?.content
+                    ).joinToString(" ").takeIf { it.isNotBlank() },
+                    props["district"]?.jsonPrimitive?.content ?: props["locality"]?.jsonPrimitive?.content,
+                    props["city"]?.jsonPrimitive?.content ?: props["county"]?.jsonPrimitive?.content,
                     props["state"]?.jsonPrimitive?.content,
                     props["country"]?.jsonPrimitive?.content
                 ).distinct().joinToString(", ")
@@ -353,7 +504,7 @@ class SearchRepository(
                     lat = lat,
                     lon = lon,
                     category = props["osm_value"]?.jsonPrimitive?.content.orEmpty(),
-                    distanceMeters = near?.let { GeoMath.distanceMeters(it.lat, it.lon, lat, lon) },
+                    distanceMeters = distanceAnchor?.let { GeoMath.distanceMeters(it.lat, it.lon, lat, lon) },
                     isOffline = false
                 )
             }
@@ -361,25 +512,39 @@ class SearchRepository(
     }
 
     /**
-     * Nominatim smart dual query: prioritizes Türkiye around user's GPS first, then global if needed.
+     * Nominatim smart multi-pass:
+     * 1. Raw query prioritized in Türkiye (with optional viewbox bias in MAP_AREA / NEARBY)
+     * 2. Normalized Turkish address retry (e.g. "saray mahallesi kahramankazan" -> "saray kahramankazan") when raw has < 3 hits
+     * 3. Global fallback when user searches international destinations
      */
     private suspend fun queryNominatimSmart(
         query: String,
-        near: GeoPoint?,
-        language: AppLanguage
+        biasPoint: GeoPoint?,
+        distanceAnchor: GeoPoint?,
+        language: AppLanguage,
+        scope: SearchScope
     ): List<PlaceResult> {
-        val inTr = near == null || isLikelyInTurkey(near)
-        val trResults = queryNominatim(query, near, language, countryCodes = if (inTr) "tr" else null)
-        if (trResults.size >= 3 || !inTr) return trResults
+        val inTr = scope == SearchScope.TURKEY_WIDE || biasPoint == null || isLikelyInTurkey(biasPoint)
+        val viewboxCenter = if (scope == SearchScope.TURKEY_WIDE) null else biasPoint
+        val trResults = queryNominatim(query, viewboxCenter, distanceAnchor, language, countryCodes = if (inTr) "tr" else null)
 
-        // Global fallback (e.g. searching "Londra" or "Paris" from Turkey)
-        val global = queryNominatim(query, near, language, countryCodes = null)
-        return trResults + global
+        val extra = ArrayList<PlaceResult>()
+        val cleaned = cleanTurkishAddressQuery(query)
+        if (trResults.size < 3 && cleaned.length >= 3 && cleaned != foldTurkish(query)) {
+            extra.addAll(
+                queryNominatim(cleaned, viewboxCenter, distanceAnchor, language, countryCodes = if (inTr) "tr" else null)
+            )
+        }
+        if ((trResults.size + extra.size) < 3 && inTr) {
+            extra.addAll(queryNominatim(query, null, distanceAnchor, language, countryCodes = null))
+        }
+        return trResults + extra
     }
 
     private suspend fun queryNominatim(
         query: String,
-        near: GeoPoint?,
+        viewboxCenter: GeoPoint?,
+        distanceAnchor: GeoPoint?,
         language: AppLanguage,
         countryCodes: String?
     ): List<PlaceResult> {
@@ -396,21 +561,21 @@ class SearchRepository(
             .addQueryParameter("addressdetails", "1")
             .addQueryParameter("extratags", "1")
             .addQueryParameter("namedetails", "1")
-            .addQueryParameter("limit", "10")
+            .addQueryParameter("limit", "15")
             .addQueryParameter("accept-language", if (language == AppLanguage.TURKISH) "tr,en" else "en,tr")
 
         if (!countryCodes.isNullOrBlank()) {
             urlBuilder.addQueryParameter("countrycodes", countryCodes)
         }
-        if (near != null) {
-            val delta = 0.45
+        if (viewboxCenter != null) {
+            val delta = 0.55
             val viewbox = String.format(
                 Locale.US,
                 "%.4f,%.4f,%.4f,%.4f",
-                near.lon - delta,
-                near.lat + delta,
-                near.lon + delta,
-                near.lat - delta
+                viewboxCenter.lon - delta,
+                viewboxCenter.lat + delta,
+                viewboxCenter.lon + delta,
+                viewboxCenter.lat - delta
             )
             urlBuilder.addQueryParameter("viewbox", viewbox)
         }
@@ -425,24 +590,27 @@ class SearchRepository(
             if (!response.isSuccessful) return emptyList()
             val body = response.body?.string().orEmpty()
             val array = json.parseToJsonElement(body).jsonArray
-            return parseNominatimArray(array, near)
+            return parseNominatimArray(array, distanceAnchor)
         }
     }
 
     /**
-     * Overpass local regex fallback — catches factories, industrial plants, OSB companies, and shops
-     * tagged in OSM as building/industrial/office/company that standard geocoders ignore.
+     * Overpass multi-tag POSIX ERE regex search — catches factories, OSB companies, industrial plants,
+     * shops, offices, and buildings tagged in OSM under name / alt_name / official_name / brand / operator.
      */
-    private fun queryOverpassByName(query: String, center: GeoPoint): List<PlaceResult> {
-        val safeRegex = Regex.escape(query.trim())
-            .replace("\\ ", ".*")
-            .replace("\"", "")
-        if (safeRegex.length < 3) return emptyList()
+    private fun queryOverpassByName(
+        query: String,
+        center: GeoPoint,
+        distanceAnchor: GeoPoint?,
+        radiusMeters: Int
+    ): List<PlaceResult> {
+        val posixRegex = buildOverpassPosixRegex(query)
+        if (posixRegex.isEmpty()) return emptyList()
 
         val overpassQuery = String.format(
             Locale.US,
-            """[out:json][timeout:8];(nwr["name"~"%s",i](around:25000,%.5f,%.5f););out center 12;""",
-            safeRegex, center.lat, center.lon
+            """[out:json][timeout:6];(nwr["name"~"%1${'$'}s",i](around:%2${'$'}d,%3${'$'}.5f,%4${'$'}.5f);nwr["alt_name"~"%1${'$'}s",i](around:%2${'$'}d,%3${'$'}.5f,%4${'$'}.5f);nwr["brand"~"%1${'$'}s",i](around:%2${'$'}d,%3${'$'}.5f,%4${'$'}.5f);nwr["operator"~"%1${'$'}s",i](around:%2${'$'}d,%3${'$'}.5f,%4${'$'}.5f););out center 18;""",
+            posixRegex, radiusMeters, center.lat, center.lon
         )
 
         val endpoints = listOf(
@@ -461,7 +629,7 @@ class SearchRepository(
                     if (!resp.isSuccessful) return@use null
                     val raw = resp.body?.string().orEmpty()
                     if (!raw.trimStart().startsWith("{")) return@use null
-                    parseOverpassGeneric(raw, center)
+                    parseOverpassGeneric(raw, distanceAnchor ?: center)
                 }
             }.getOrNull()
             if (!res.isNullOrEmpty()) return res
@@ -469,23 +637,79 @@ class SearchRepository(
         return emptyList()
     }
 
-    private fun parseOverpassGeneric(rawJson: String, center: GeoPoint): List<PlaceResult> {
+    /**
+     * Wikipedia Geosearch (tr.wikipedia.org / en.wikipedia.org) — captures Turkish landmarks, neighborhoods,
+     * districts, universities, hospitals, parks, and OSB/industrial zones with verified coordinates.
+     */
+    private fun queryWikipediaGeosearch(
+        query: String,
+        distanceAnchor: GeoPoint?,
+        language: AppLanguage
+    ): List<PlaceResult> {
+        val host = if (language == AppLanguage.TURKISH) "tr.wikipedia.org" else "en.wikipedia.org"
+        val url = "https://$host/w/api.php".toHttpUrl().newBuilder()
+            .addQueryParameter("action", "query")
+            .addQueryParameter("generator", "search")
+            .addQueryParameter("gsrsearch", query)
+            .addQueryParameter("gsrlimit", "5")
+            .addQueryParameter("prop", "coordinates|description")
+            .addQueryParameter("format", "json")
+            .build()
+
+        val req = Request.Builder()
+            .url(url)
+            .header("User-Agent", BuildConfig.APP_USER_AGENT)
+            .build()
+
+        fastClient.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) return emptyList()
+            val root = json.parseToJsonElement(resp.body?.string().orEmpty()).jsonObject
+            val pages = root["query"]?.jsonObject?.get("pages")?.jsonObject ?: return emptyList()
+            return pages.values.mapNotNull { el ->
+                val page = el.jsonObject
+                val coordsArr = page["coordinates"]?.jsonArray ?: return@mapNotNull null
+                val c0 = coordsArr.firstOrNull()?.jsonObject ?: return@mapNotNull null
+                val lat = c0["lat"]?.jsonPrimitive?.doubleOrNull ?: return@mapNotNull null
+                val lon = c0["lon"]?.jsonPrimitive?.doubleOrNull ?: return@mapNotNull null
+                val title = page["title"]?.jsonPrimitive?.content ?: return@mapNotNull null
+                val desc = page["description"]?.jsonPrimitive?.content.orEmpty()
+                val pageId = page["pageid"]?.jsonPrimitive?.content ?: "${lat}_$lon"
+                PlaceResult(
+                    id = "wk_$pageId",
+                    name = title,
+                    address = desc.ifBlank { String.format(Locale.US, "%.4f, %.4f", lat, lon) },
+                    lat = lat,
+                    lon = lon,
+                    category = if (language == AppLanguage.TURKISH) "Önemli Yer" else "Landmark",
+                    distanceMeters = distanceAnchor?.let { GeoMath.distanceMeters(it.lat, it.lon, lat, lon) },
+                    isOffline = false
+                )
+            }
+        }
+    }
+
+    private fun parseOverpassGeneric(rawJson: String, anchor: GeoPoint): List<PlaceResult> {
         val root = json.parseToJsonElement(rawJson).jsonObject
         val elements = root["elements"]?.jsonArray ?: return emptyList()
         return elements.mapNotNull { elem ->
             val obj = elem.jsonObject
             val tags = obj["tags"]?.jsonObject ?: return@mapNotNull null
-            val name = tags["name"]?.jsonPrimitive?.content ?: return@mapNotNull null
+            val name = tags["name"]?.jsonPrimitive?.content
+                ?: tags["brand"]?.jsonPrimitive?.content
+                ?: tags["operator"]?.jsonPrimitive?.content
+                ?: return@mapNotNull null
             val lat = obj["lat"]?.jsonPrimitive?.doubleOrNull
                 ?: obj["center"]?.jsonObject?.get("lat")?.jsonPrimitive?.doubleOrNull
                 ?: return@mapNotNull null
             val lon = obj["lon"]?.jsonPrimitive?.doubleOrNull
                 ?: obj["center"]?.jsonObject?.get("lon")?.jsonPrimitive?.doubleOrNull
                 ?: return@mapNotNull null
+            val street = tags["addr:street"]?.jsonPrimitive?.content
+            val house = tags["addr:housenumber"]?.jsonPrimitive?.content
             val address = listOfNotNull(
-                tags["addr:street"]?.jsonPrimitive?.content,
+                listOfNotNull(street, house).joinToString(" ").takeIf { it.isNotBlank() },
                 tags["addr:suburb"]?.jsonPrimitive?.content ?: tags["addr:district"]?.jsonPrimitive?.content,
-                tags["addr:city"]?.jsonPrimitive?.content
+                tags["addr:city"]?.jsonPrimitive?.content ?: tags["addr:province"]?.jsonPrimitive?.content
             ).joinToString(", ").ifBlank {
                 String.format(Locale.US, "%.4f, %.4f", lat, lon)
             }
@@ -493,6 +717,7 @@ class SearchRepository(
                 ?: tags["amenity"]?.jsonPrimitive?.content
                 ?: tags["industrial"]?.jsonPrimitive?.content
                 ?: tags["office"]?.jsonPrimitive?.content
+                ?: tags["craft"]?.jsonPrimitive?.content
                 ?: ""
             PlaceResult(
                 id = "ov_${obj["type"]?.jsonPrimitive?.content}_${obj["id"]?.jsonPrimitive?.content}",
@@ -504,7 +729,7 @@ class SearchRepository(
                 openingHours = tags["opening_hours"]?.jsonPrimitive?.content,
                 phone = tags["phone"]?.jsonPrimitive?.content ?: tags["contact:phone"]?.jsonPrimitive?.content,
                 website = tags["website"]?.jsonPrimitive?.content ?: tags["contact:website"]?.jsonPrimitive?.content,
-                distanceMeters = GeoMath.distanceMeters(center.lat, center.lon, lat, lon),
+                distanceMeters = GeoMath.distanceMeters(anchor.lat, anchor.lon, lat, lon),
                 isOffline = false
             )
         }
@@ -547,7 +772,7 @@ class SearchRepository(
     suspend fun searchNearbyCategory(
         category: PoiCategory,
         center: GeoPoint,
-        radiusMeters: Int = 2500,
+        radiusMeters: Int = 3500,
         isOnline: Boolean
     ): List<PlaceResult> = withContext(Dispatchers.IO) {
         val offlinePois = dao.searchOfflinePois(category.osmValue, 25)
@@ -576,7 +801,7 @@ class SearchRepository(
             if (System.currentTimeMillis() - ts < cacheTtlMs) return@withContext cached
         }
 
-        // Try server-proxied TomTom Orbis Nearby Category Search first (restaurants, pharmacies, gas stations, etc.)
+        // Try server-proxied TomTom Orbis Nearby Category Search first
         val cfg = proxyClient.refreshConfig(force = false)
         if (!cfg.maintenanceMode && cfg.features.orbisSearch) {
             val orbisNearby = runCatching {
@@ -624,8 +849,25 @@ class SearchRepository(
             }
         }
 
+        // Fallback: ArcGIS POI + Nominatim nearby
+        val arcFallback = runCatching {
+            queryArcGisCandidates(
+                singleLine = category.searchQueryTr,
+                magicKey = null,
+                biasPoint = center,
+                distanceAnchor = center,
+                maxLocations = 12,
+                category = "POI",
+                useTurkeyFilter = isLikelyInTurkey(center)
+            )
+        }.getOrDefault(emptyList())
+        if (arcFallback.isNotEmpty()) {
+            searchCache[cacheKey] = System.currentTimeMillis() to arcFallback
+            return@withContext arcFallback
+        }
+
         val nomFallback = runCatching {
-            queryNominatim(category.searchQueryTr, center, AppLanguage.TURKISH, "tr")
+            queryNominatim(category.searchQueryTr, center, center, AppLanguage.TURKISH, "tr")
         }.getOrDefault(emptyList())
         if (nomFallback.isNotEmpty()) nomFallback else offlinePois
     }
@@ -719,38 +961,142 @@ class SearchRepository(
         return pt.lat in 35.5..42.5 && pt.lon in 25.5..45.0
     }
 
-    /**
-     * Deduplicates overlapping POIs (< 75m with similar names) and ranks by text relevance + proximity to user GPS.
-     */
-    private fun mergeAndRank(
-        query: String,
-        near: GeoPoint?,
-        primary: List<PlaceResult>,
-        secondary: List<PlaceResult>
-    ): List<PlaceResult> {
-        val qLower = query.lowercase(Locale("tr"))
-        val qTokens = qLower.split(Regex("\\s+")).filter { it.length >= 2 }
+    companion object {
+        private val TR_ADMIN_FILLERS = setOf(
+            "mahallesi", "mahalle", "mah", "mh",
+            "caddesi", "cadde", "cad", "cd",
+            "sokagi", "sokak", "sok", "sk",
+            "bulvari", "bulvar", "blv",
+            "no", "kat", "daire"
+        )
 
-        val deduped = ArrayList<PlaceResult>()
-        for (item in (primary + secondary)) {
-            val isDup = deduped.any { existing ->
-                val close = GeoMath.distanceMeters(existing.lat, existing.lon, item.lat, item.lon) < 75.0
-                val sameName = existing.name.equals(item.name, ignoreCase = true) ||
-                    existing.name.lowercase(Locale("tr")).contains(item.name.lowercase(Locale("tr"))) ||
-                    item.name.lowercase(Locale("tr")).contains(existing.name.lowercase(Locale("tr")))
-                close && sameName
+        /**
+         * Folds Turkish diacritics & casing to clean ASCII lowercase so "Kızılay" == "Kizilay",
+         * "FİLE METAL" == "file metal", "Şişli" == "sisli".
+         */
+        fun foldTurkish(input: String): String {
+            val sb = StringBuilder(input.length)
+            for (ch in input) {
+                when (ch) {
+                    'İ', 'I', 'ı', 'i' -> sb.append('i')
+                    'Ş', 'ş' -> sb.append('s')
+                    'Ğ', 'ğ' -> sb.append('g')
+                    'Ç', 'ç' -> sb.append('c')
+                    'Ö', 'ö' -> sb.append('o')
+                    'Ü', 'ü' -> sb.append('u')
+                    'Â', 'â' -> sb.append('a')
+                    'Î', 'î' -> sb.append('i')
+                    'Û', 'û' -> sb.append('u')
+                    else -> sb.append(ch.lowercaseChar())
+                }
             }
-            if (!isDup) deduped.add(item)
+            return sb.toString()
+                .replace(Regex("[^a-z0-9\\s]+"), " ")
+                .replace(Regex("\\s+"), " ")
+                .trim()
         }
 
-        return deduped.sortedBy { item ->
-            val nameLow = item.name.lowercase(Locale("tr"))
-            val addrLow = item.address.lowercase(Locale("tr"))
-            val exactPrefix = if (nameLow.startsWith(qLower)) -1000.0 else 0.0
-            val tokenScore = qTokens.count { nameLow.contains(it) || addrLow.contains(it) } * -250.0
-            val distKm = (item.distanceMeters ?: near?.let { GeoMath.distanceMeters(it.lat, it.lon, item.lat, item.lon) } ?: 500_000.0) / 1000.0
-            val distPenalty = kotlin.math.ln(distKm + 1.0) * 120.0
-            exactPrefix + tokenScore + distPenalty
-        }.take(20)
+        /**
+         * Strips Turkish administrative filler words like "mahallesi", "cad." for cleaner secondary geocoder queries.
+         */
+        fun cleanTurkishAddressQuery(input: String): String {
+            val tokens = foldTurkish(input).split(" ").filter { it.isNotBlank() && it !in TR_ADMIN_FILLERS }
+            return tokens.joinToString(" ")
+        }
+
+        /**
+         * Builds a valid POSIX ERE regex for Overpass QL (never uses Java's unsupported \Q...\E)
+         * with Turkish diacritic character classes so "sisli" matches "Şişli" and "file metal" matches "FİLE METAL".
+         */
+        fun buildOverpassPosixRegex(query: String): String {
+            val tokens = foldTurkish(query)
+                .split(" ")
+                .filter { it.length >= 2 && it !in TR_ADMIN_FILLERS }
+                .ifEmpty { foldTurkish(query).split(" ").filter { it.length >= 2 } }
+            if (tokens.isEmpty()) return ""
+            return tokens.joinToString(".*") { token ->
+                buildString {
+                    for (ch in token) {
+                        when (ch) {
+                            'i' -> append("[iIİı]")
+                            's' -> append("[sSŞş]")
+                            'g' -> append("[gGĞğ]")
+                            'c' -> append("[cCÇç]")
+                            'o' -> append("[oOÖö]")
+                            'u' -> append("[uUÜü]")
+                            '.', '^', '$', '*', '+', '?', '(', ')', '[', ']', '{', '}', '|', '\\' -> {
+                                append('\\').append(ch)
+                            }
+                            else -> append(ch)
+                        }
+                    }
+                }
+            }
+        }
+
+        /**
+         * Deduplicates overlapping POIs (< 65m with similar folded names, keeping richer metadata)
+         * and ranks by Turkish-folded text relevance + scope-aware proximity.
+         */
+        fun rankAndDedupe(
+            query: String,
+            userOrigin: GeoPoint?,
+            scope: SearchScope,
+            primary: List<PlaceResult>,
+            secondary: List<PlaceResult>
+        ): List<PlaceResult> {
+            val qFolded = foldTurkish(query)
+            val allTokens = qFolded.split(" ").filter { it.length >= 2 }
+            val coreTokens = allTokens.filter { it !in TR_ADMIN_FILLERS }.ifEmpty { allTokens }
+
+            val deduped = ArrayList<PlaceResult>()
+            for (item in (primary + secondary)) {
+                val itemFold = foldTurkish(item.name)
+                val existingIdx = deduped.indexOfFirst { existing ->
+                    val close = GeoMath.distanceMeters(existing.lat, existing.lon, item.lat, item.lon) < 65.0
+                    val exFold = foldTurkish(existing.name)
+                    val sameName = exFold == itemFold ||
+                        (exFold.length >= 3 && itemFold.length >= 3 && (exFold.contains(itemFold) || itemFold.contains(exFold)))
+                    close && sameName
+                }
+                if (existingIdx < 0) {
+                    deduped.add(item)
+                } else {
+                    // Prefer the entry with richer real metadata (phone, website, openingHours, fuller address)
+                    val cur = deduped[existingIdx]
+                    val curRich = (if (cur.phone != null) 2 else 0) + (if (cur.openingHours != null) 2 else 0) + (if (cur.address.length > item.address.length) 1 else 0)
+                    val newRich = (if (item.phone != null) 2 else 0) + (if (item.openingHours != null) 2 else 0) + (if (item.address.length > cur.address.length) 1 else 0)
+                    if (newRich > curRich) deduped[existingIdx] = item
+                }
+            }
+
+            val distWeight = when (scope) {
+                SearchScope.TURKEY_WIDE -> 35.0
+                SearchScope.MAP_AREA -> 95.0
+                SearchScope.NEARBY -> 115.0
+            }
+
+            return deduped.sortedBy { item ->
+                val nameFold = foldTurkish(item.name)
+                val addrFold = foldTurkish(item.address)
+                val combined = "$nameFold $addrFold"
+
+                val exactName = if (nameFold == qFolded || nameFold == coreTokens.joinToString(" ")) -1500.0 else 0.0
+                val exactPrefix = if (qFolded.isNotEmpty() && nameFold.startsWith(qFolded)) -950.0 else 0.0
+                val corePhraseInName = if (coreTokens.size >= 2 && nameFold.contains(coreTokens.joinToString(" "))) -850.0 else 0.0
+                val nameTokenHits = coreTokens.count { nameFold.contains(it) }
+                val combinedTokenHits = coreTokens.count { combined.contains(it) }
+                val allCoreMatched = if (coreTokens.isNotEmpty() && combinedTokenHits == coreTokens.size) -700.0 else 0.0
+                val tokenScore = (nameTokenHits * -340.0) + ((combinedTokenHits - nameTokenHits) * -190.0)
+                // Penalize noisy results whose name is ONLY a generic filler word like "Mahallesi"
+                val fillerPenalty = if (nameFold in TR_ADMIN_FILLERS && coreTokens.none { nameFold.contains(it) }) 1400.0 else 0.0
+                val zeroCorePenalty = if (coreTokens.isNotEmpty() && combinedTokenHits == 0) 1200.0 else 0.0
+
+                val distKm = (item.distanceMeters ?: userOrigin?.let { GeoMath.distanceMeters(it.lat, it.lon, item.lat, item.lon) } ?: 300_000.0) / 1000.0
+                val distPenalty = ln(distKm + 1.0) * distWeight
+
+                exactName + exactPrefix + corePhraseInName + allCoreMatched + tokenScore + fillerPenalty + zeroCorePenalty + distPenalty
+            }.take(30)
+        }
     }
 }

@@ -28,7 +28,6 @@ import com.odaq.maps.data.model.PlaceResult
 import com.odaq.maps.data.model.PoiCategory
 import com.odaq.maps.data.model.RouteManeuver
 import com.odaq.maps.data.model.RouteOptions
-import com.odaq.maps.data.model.SearchScope
 import com.odaq.maps.data.model.TrafficState
 import com.odaq.maps.data.model.TransportMode
 import com.odaq.maps.data.remote.SearchRepository
@@ -93,6 +92,11 @@ data class CameraCommand(
     val nonce: Long = System.nanoTime()
 )
 
+data class CameraBoundsCommand(
+    val points: List<GeoPoint>,
+    val nonce: Long = System.nanoTime()
+)
+
 data class OdaqUiState(
     val language: AppLanguage = AppLanguage.TURKISH,
     val themeMode: MapThemeMode = MapThemeMode.AUTO,
@@ -103,14 +107,17 @@ data class OdaqUiState(
     val isOnline: Boolean = true,
     val hasLocationPermission: Boolean = false,
     val showLocationRationale: Boolean = false,
+    val showLayersSheet: Boolean = false,
+    val showSearchPinsOnMap: Boolean = false,
+    val isPickingOrigin: Boolean = false,
     val gpsFix: GpsFix? = null,
     val gpsSignalLost: Boolean = false,
     val searchQuery: String = "",
-    val searchScope: SearchScope = SearchScope.NEARBY,
     val isSearching: Boolean = false,
     val searchResults: List<PlaceResult> = emptyList(),
     val activeCategory: PoiCategory? = null,
     val selectedPlace: PlaceResult? = null,
+    val customOrigin: PlaceResult? = null,
     val intermediateStops: List<PlaceResult> = emptyList(),
     val routeOptions: RouteOptions = RouteOptions(),
     val isRouting: Boolean = false,
@@ -129,6 +136,7 @@ data class OdaqUiState(
     val availableUpdate: AppUpdateInfo? = null,
     val updateDownloadProgress: Int? = null,
     val cameraCommand: CameraCommand? = null,
+    val cameraBounds: CameraBoundsCommand? = null,
     val bannerMessage: String? = null
 ) {
     val selectedRoute: NavigationRoute?
@@ -382,13 +390,73 @@ class OdaqViewModel(application: Application) : AndroidViewModel(application) {
 
     fun showRouteOverview() {
         val route = _uiState.value.activeNav?.route ?: _uiState.value.selectedRoute ?: return
-        if (route.geometry.isEmpty()) return
-        val mid = route.geometry[route.geometry.size / 2]
+        if (route.geometry.size < 2) return
         _uiState.update {
             it.copy(
                 activeNav = it.activeNav?.copy(followCamera = false),
-                cameraCommand = CameraCommand(mid.lat, mid.lon, zoom = 12.6, tilt = 0.0, bearing = 0.0)
+                cameraBounds = CameraBoundsCommand(route.geometry)
             )
+        }
+    }
+
+    fun setShowLayersSheet(visible: Boolean) {
+        _uiState.update { it.copy(showLayersSheet = visible) }
+    }
+
+    fun showSearchResultsOnMap() {
+        val results = _uiState.value.searchResults
+        if (results.isEmpty()) return
+        val pts = results.take(15).map { GeoPoint(it.lat, it.lon) }
+        _uiState.update {
+            it.copy(
+                sheetMode = MainSheetMode.EXPLORE,
+                showSearchPinsOnMap = true,
+                cameraBounds = if (pts.size >= 2) CameraBoundsCommand(pts) else it.cameraBounds,
+                cameraCommand = if (pts.size == 1) CameraCommand(pts[0].lat, pts[0].lon, zoom = 15.5) else it.cameraCommand
+            )
+        }
+    }
+
+    fun clearSearchPinsOnMap() {
+        _uiState.update {
+            it.copy(
+                showSearchPinsOnMap = false,
+                activeCategory = null,
+                searchResults = emptyList(),
+                searchQuery = ""
+            )
+        }
+    }
+
+    fun onEmptyMapTap() {
+        if (_uiState.value.showLayersSheet) {
+            _uiState.update { it.copy(showLayersSheet = false) }
+        }
+    }
+
+    fun onMapPoiTap(poiName: String?, lat: Double, lon: Double) {
+        viewModelScope.launch {
+            val reverse = if (_uiState.value.isOnline) {
+                app.searchRepository.reverseGeocode(lat, lon, _uiState.value.language)
+            } else null
+            val anchor = _uiState.value.gpsFix?.let { GeoPoint(it.lat, it.lon) }
+            val resolvedName = poiName?.takeIf { it.isNotBlank() }
+                ?: reverse?.name
+                ?: if (_uiState.value.language == AppLanguage.TURKISH) "İşaretlenen Konum" else "Dropped Pin"
+            val place = PlaceResult(
+                id = "tap_${(lat * 1e5).toInt()}_${(lon * 1e5).toInt()}",
+                name = resolvedName,
+                address = reverse?.address ?: String.format(Locale.US, "%.5f, %.5f", lat, lon),
+                lat = lat,
+                lon = lon,
+                category = reverse?.category.orEmpty(),
+                openingHours = reverse?.openingHours,
+                phone = reverse?.phone,
+                website = reverse?.website,
+                distanceMeters = anchor?.let { GeoMath.distanceMeters(it.lat, it.lon, lat, lon) },
+                isOffline = !_uiState.value.isOnline
+            )
+            selectPlace(place, addToRecents = false)
         }
     }
 
@@ -425,17 +493,51 @@ class OdaqViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openSheet(mode: MainSheetMode) {
-        _uiState.update { it.copy(sheetMode = mode) }
+        _uiState.update {
+            it.copy(
+                sheetMode = mode,
+                showLayersSheet = false,
+                isPickingOrigin = if (mode != MainSheetMode.SEARCH) false else it.isPickingOrigin
+            )
+        }
     }
 
-    fun setSearchScope(scope: SearchScope) {
-        _uiState.update { it.copy(searchScope = scope) }
-        val activeCat = _uiState.value.activeCategory
-        val q = _uiState.value.searchQuery.trim()
-        when {
-            activeCat != null -> searchNearbyCategory(activeCat)
-            q.length >= 2 -> submitSearch(q)
+    fun openOriginPicker() {
+        _uiState.update {
+            it.copy(
+                isPickingOrigin = true,
+                sheetMode = MainSheetMode.SEARCH,
+                searchQuery = "",
+                searchResults = emptyList(),
+                activeCategory = null
+            )
         }
+    }
+
+    fun clearCustomOrigin() {
+        _uiState.update { it.copy(customOrigin = null) }
+        _uiState.value.selectedPlace?.let { calculateRouteTo(it, customOrigin = null) }
+    }
+
+    fun swapRouteOriginAndDestination() {
+        val dest = _uiState.value.selectedPlace ?: return
+        val currentOrigin = _uiState.value.customOrigin ?: _uiState.value.gpsFix?.let {
+            PlaceResult(
+                id = "gps_origin",
+                name = if (_uiState.value.language == AppLanguage.TURKISH) "Konumunuz" else "Your Location",
+                address = "",
+                lat = it.lat,
+                lon = it.lon
+            )
+        } ?: PlaceResult(
+            id = "center_origin",
+            name = if (_uiState.value.language == AppLanguage.TURKISH) "Harita Merkezi" else "Map Center",
+            address = "",
+            lat = lastMapCenter.lat,
+            lon = lastMapCenter.lon
+        )
+        _uiState.update { it.copy(customOrigin = dest, selectedPlace = currentOrigin) }
+        calculateRouteTo(destination = currentOrigin, customOrigin = dest)
     }
 
     fun updateSearchQuery(query: String) {
@@ -450,7 +552,7 @@ class OdaqViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update { it.copy(searchResults = instantLocal) }
         }
         searchJob = viewModelScope.launch {
-            delay(280L)
+            delay(250L)
             executeSearch(query)
         }
     }
@@ -500,20 +602,17 @@ class OdaqViewModel(application: Application) : AndroidViewModel(application) {
     private suspend fun executeSearch(query: String) {
         _uiState.update { it.copy(isSearching = true, sheetMode = MainSheetMode.SEARCH) }
         val userGps = _uiState.value.gpsFix?.let { GeoPoint(it.lat, it.lon) }
-        val scope = _uiState.value.searchScope
         val onlineResults = app.searchRepository.search(
             query = query,
             near = userGps,
             language = _uiState.value.language,
             isOnline = _uiState.value.isOnline,
-            mapCenter = lastMapCenter,
-            scope = scope
+            mapCenter = lastMapCenter
         )
         val localSaved = matchLocalSavedAndRecent(query)
         val merged = SearchRepository.rankAndDedupe(
             query = query,
             userOrigin = userGps ?: lastMapCenter,
-            scope = scope,
             primary = onlineResults,
             secondary = localSaved
         )
@@ -527,26 +626,49 @@ class OdaqViewModel(application: Application) : AndroidViewModel(application) {
                 it.copy(
                     activeCategory = category,
                     isSearching = true,
-                    sheetMode = MainSheetMode.SEARCH,
+                    showSearchPinsOnMap = true,
+                    sheetMode = MainSheetMode.EXPLORE,
                     searchQuery = if (it.language == AppLanguage.TURKISH) category.trLabel else category.enLabel
                 )
             }
-            val center = when (_uiState.value.searchScope) {
-                SearchScope.MAP_AREA -> lastMapCenter
-                else -> _uiState.value.gpsFix?.let { GeoPoint(it.lat, it.lon) } ?: lastMapCenter
-            }
-            val radius = if (_uiState.value.searchScope == SearchScope.TURKEY_WIDE) 12_000 else 4_000
+            val center = lastMapCenter
             val results = app.searchRepository.searchNearbyCategory(
                 category = category,
                 center = center,
-                radiusMeters = radius,
+                radiusMeters = 4500,
                 isOnline = _uiState.value.isOnline
             )
-            _uiState.update { it.copy(isSearching = false, searchResults = results) }
+            val pts = results.take(15).map { GeoPoint(it.lat, it.lon) }
+            _uiState.update {
+                it.copy(
+                    isSearching = false,
+                    searchResults = results,
+                    showSearchPinsOnMap = results.isNotEmpty(),
+                    cameraBounds = if (pts.size >= 2) CameraBoundsCommand(pts) else it.cameraBounds
+                )
+            }
+            if (results.isEmpty()) {
+                showBanner(
+                    if (_uiState.value.language == AppLanguage.TURKISH)
+                        "Bu alanda eşleşen ${category.trLabel.lowercase()} bulunamadı"
+                    else
+                        "No ${category.enLabel.lowercase()} found in this area"
+                )
+            }
         }
     }
 
     fun selectPlace(place: PlaceResult, addToRecents: Boolean = true) {
+        if (_uiState.value.isPickingOrigin) {
+            val dest = _uiState.value.selectedPlace
+            _uiState.update { it.copy(customOrigin = place, isPickingOrigin = false) }
+            if (dest != null) {
+                calculateRouteTo(destination = dest, customOrigin = place)
+            } else {
+                _uiState.update { it.copy(sheetMode = MainSheetMode.EXPLORE) }
+            }
+            return
+        }
         if (addToRecents) {
             viewModelScope.launch {
                 dao.upsertRecentSearch(
@@ -565,8 +687,45 @@ class OdaqViewModel(application: Application) : AndroidViewModel(application) {
             it.copy(
                 selectedPlace = place,
                 sheetMode = MainSheetMode.PLACE_DETAIL,
-                cameraCommand = CameraCommand(place.lat, place.lon, zoom = 16.0, tilt = tilt)
+                showLayersSheet = false,
+                cameraCommand = CameraCommand(place.lat, place.lon, zoom = 16.2, tilt = tilt)
             )
+        }
+    }
+
+    fun saveCustomNamedPlace(place: PlaceResult, customName: String) {
+        val cleanName = customName.trim()
+        if (cleanName.isEmpty()) return
+        val updated = place.copy(
+            id = "custom_${(place.lat * 1e5).toInt()}_${(place.lon * 1e5).toInt()}_${cleanName.hashCode()}",
+            name = cleanName
+        )
+        viewModelScope.launch {
+            dao.upsertSavedPlace(
+                SavedPlaceEntity(
+                    id = updated.id,
+                    label = updated.name,
+                    type = "FAVORITE",
+                    name = updated.name,
+                    address = updated.address,
+                    lat = updated.lat,
+                    lon = updated.lon,
+                    category = updated.category.ifBlank { "Özel Yer" }
+                )
+            )
+        }
+        _uiState.update { it.copy(selectedPlace = updated) }
+        showBanner(
+            if (_uiState.value.language == AppLanguage.TURKISH)
+                "\"$cleanName\" kaydedildi — artık aramada anında çıkar"
+            else
+                "\"$cleanName\" saved — searchable anytime"
+        )
+    }
+
+    fun startDirectNavigationTo(destination: PlaceResult) {
+        viewModelScope.launch {
+            calculateRouteInternal(destination = destination, customOrigin = _uiState.value.customOrigin, autoStartNav = true)
         }
     }
 
@@ -625,64 +784,76 @@ class OdaqViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.value.selectedPlace?.let { dest -> calculateRouteTo(dest) }
     }
 
-    fun calculateRouteTo(destination: PlaceResult, customOrigin: PlaceResult? = null) {
+    fun calculateRouteTo(destination: PlaceResult, customOrigin: PlaceResult? = _uiState.value.customOrigin) {
         viewModelScope.launch {
-            val origin = customOrigin ?: _uiState.value.gpsFix?.let {
-                PlaceResult(
-                    id = "gps_origin",
-                    name = if (_uiState.value.language == AppLanguage.TURKISH) "Konumunuz" else "Your Location",
-                    address = "",
-                    lat = it.lat,
-                    lon = it.lon
-                )
-            } ?: PlaceResult(
-                id = "center_origin",
-                name = if (_uiState.value.language == AppLanguage.TURKISH) "Harita Merkezi" else "Map Center",
+            calculateRouteInternal(destination = destination, customOrigin = customOrigin, autoStartNav = false)
+        }
+    }
+
+    private suspend fun calculateRouteInternal(
+        destination: PlaceResult,
+        customOrigin: PlaceResult?,
+        autoStartNav: Boolean
+    ) {
+        val origin = customOrigin ?: _uiState.value.gpsFix?.let {
+            PlaceResult(
+                id = "gps_origin",
+                name = if (_uiState.value.language == AppLanguage.TURKISH) "Konumunuz" else "Your Location",
                 address = "",
-                lat = lastMapCenter.lat,
-                lon = lastMapCenter.lon
+                lat = it.lat,
+                lon = it.lon
             )
+        } ?: PlaceResult(
+            id = "center_origin",
+            name = if (_uiState.value.language == AppLanguage.TURKISH) "Harita Merkezi" else "Map Center",
+            address = "",
+            lat = lastMapCenter.lat,
+            lon = lastMapCenter.lon
+        )
 
-            val waypoints = buildList {
-                add(origin)
-                addAll(_uiState.value.intermediateStops)
-                add(destination)
-            }
+        val waypoints = buildList {
+            add(origin)
+            addAll(_uiState.value.intermediateStops)
+            add(destination)
+        }
 
+        _uiState.update {
+            it.copy(
+                selectedPlace = destination,
+                customOrigin = customOrigin,
+                showSearchPinsOnMap = false,
+                isRouting = true,
+                sheetMode = MainSheetMode.ROUTE_PREVIEW
+            )
+        }
+
+        val routes = app.routingRepository.calculateRoutes(
+            waypoints = waypoints,
+            options = _uiState.value.routeOptions,
+            language = _uiState.value.language,
+            isOnline = _uiState.value.isOnline
+        )
+
+        if (routes.isEmpty()) {
+            _uiState.update { it.copy(isRouting = false) }
+            showBanner(
+                if (_uiState.value.language == AppLanguage.TURKISH)
+                    "Rota hesaplanamadı. Çevrim dışıysanız bu şehrin haritasını indirin."
+                else
+                    "Could not calculate route. Download this city's offline map if offline."
+            )
+        } else {
+            val primary = routes.first()
             _uiState.update {
                 it.copy(
-                    selectedPlace = destination,
-                    isRouting = true,
-                    sheetMode = MainSheetMode.ROUTE_PREVIEW
+                    isRouting = false,
+                    routes = routes,
+                    selectedRouteIndex = 0,
+                    cameraBounds = if (primary.geometry.size >= 2) CameraBoundsCommand(primary.geometry) else it.cameraBounds
                 )
             }
-
-            val routes = app.routingRepository.calculateRoutes(
-                waypoints = waypoints,
-                options = _uiState.value.routeOptions,
-                language = _uiState.value.language,
-                isOnline = _uiState.value.isOnline
-            )
-
-            if (routes.isEmpty()) {
-                _uiState.update { it.copy(isRouting = false) }
-                showBanner(
-                    if (_uiState.value.language == AppLanguage.TURKISH)
-                        "Rota hesaplanamadı. Çevrim dışıysanız bu şehrin haritasını indirin."
-                    else
-                        "Could not calculate route. Download this city's offline map if offline."
-                )
-            } else {
-                val primary = routes.first()
-                val mid = primary.geometry[primary.geometry.size / 2]
-                _uiState.update {
-                    it.copy(
-                        isRouting = false,
-                        routes = routes,
-                        selectedRouteIndex = 0,
-                        cameraCommand = CameraCommand(mid.lat, mid.lon, zoom = 12.8, tilt = 25.0)
-                    )
-                }
+            if (autoStartNav) {
+                startActiveNavigation()
             }
         }
     }

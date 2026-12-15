@@ -92,12 +92,22 @@ data class UiStrings(
     val helpTitle: String,
     val helpNote: String,
     val suggestedNearYou: String,
-    val scopeNearby: String,
-    val scopeMapArea: String,
-    val scopeTurkeyWide: String,
-    val expandSearchWide: String,
     val resultsCountLabel: String,
-    val searchButton: String
+    val startNow: String,
+    val copyAddress: String,
+    val copied: String,
+    val showOnMap: String,
+    val mapTypeTitle: String,
+    val mapDetailsTitle: String,
+    val exploreTab: String,
+    val savedTab: String,
+    val offlineTab: String,
+    val customSaveTitle: String,
+    val customNameHint: String,
+    val saveLabel: String,
+    val cancelLabel: String,
+    val changeOriginHint: String,
+    val swapRoute: String
 )
 
 object OdaqStrings {
@@ -191,12 +201,22 @@ object OdaqStrings {
         helpTitle = "Yardım ve Destek",
         helpNote = "ODAQ MAPS resmi indirme ve yardım merkezi: designemin.github.io/odaq-maps",
         suggestedNearYou = "Yakınınız için Hızlı Erişim",
-        scopeNearby = "Yakınımda",
-        scopeMapArea = "Harita Alanı",
-        scopeTurkeyWide = "Tüm Türkiye",
-        expandSearchWide = "Tüm Türkiye'de Genişlet",
         resultsCountLabel = "sonuç",
-        searchButton = "Ara"
+        startNow = "Başlat",
+        copyAddress = "Kopyala",
+        copied = "Adres kopyalandı",
+        showOnMap = "Haritada gör",
+        mapTypeTitle = "Harita Türü",
+        mapDetailsTitle = "Harita Ayrıntıları",
+        exploreTab = "Keşfet",
+        savedTab = "Kaydedilenler",
+        offlineTab = "Çevrim Dışı",
+        customSaveTitle = "Özel Yer Ekle / Adlandır",
+        customNameHint = "İşletme veya yer adı (ör. File Metal)",
+        saveLabel = "Kaydet",
+        cancelLabel = "İptal",
+        changeOriginHint = "Başlangıç konumu seçin…",
+        swapRoute = "Yönü değiştir"
     )
 
     private val en = UiStrings(
@@ -289,12 +309,22 @@ object OdaqStrings {
         helpTitle = "Help & Support",
         helpNote = "ODAQ MAPS official download & help center: designemin.github.io/odaq-maps",
         suggestedNearYou = "Quick Access Near You",
-        scopeNearby = "Near Me",
-        scopeMapArea = "Map Area",
-        scopeTurkeyWide = "All Türkiye",
-        expandSearchWide = "Expand Nationwide",
         resultsCountLabel = "results",
-        searchButton = "Search"
+        startNow = "Start",
+        copyAddress = "Copy",
+        copied = "Address copied",
+        showOnMap = "Show on map",
+        mapTypeTitle = "Map Type",
+        mapDetailsTitle = "Map Details",
+        exploreTab = "Explore",
+        savedTab = "Saved",
+        offlineTab = "Offline",
+        customSaveTitle = "Add / Name Custom Place",
+        customNameHint = "Business or place name",
+        saveLabel = "Save",
+        cancelLabel = "Cancel",
+        changeOriginHint = "Choose starting point…",
+        swapRoute = "Swap"
     )
 
     fun of(language: AppLanguage): UiStrings = if (language == AppLanguage.TURKISH) tr else en

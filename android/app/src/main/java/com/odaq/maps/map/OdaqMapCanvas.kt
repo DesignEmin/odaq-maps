@@ -11,6 +11,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -25,10 +26,12 @@ import com.odaq.maps.data.model.PlaceResult
 import com.odaq.maps.data.model.TrafficIncident
 import com.odaq.maps.data.model.TrafficSeverity
 import com.odaq.maps.navigation.GpsFix
+import com.odaq.maps.ui.CameraBoundsCommand
 import com.odaq.maps.ui.CameraCommand
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
@@ -51,6 +54,7 @@ private const val SRC_ALT_ROUTES = "odaq-alt-routes-src"
 private const val SRC_ACTIVE_ROUTE = "odaq-active-route-src"
 private const val SRC_TRAFFIC_SEGS = "odaq-traffic-segs-src"
 private const val SRC_INCIDENTS = "odaq-incidents-src"
+private const val SRC_SEARCH_PINS = "odaq-search-pins-src"
 private const val SRC_DEST_PIN = "odaq-dest-pin-src"
 private const val SRC_USER_PUCK = "odaq-user-puck-src"
 private const val SRC_TOMTOM_TRAFFIC = "odaq-tomtom-traffic-src"
@@ -62,12 +66,14 @@ private const val LYR_ROUTE_MAIN = "odaq-route-main-lyr"
 private const val LYR_TRAFFIC_MOD = "odaq-traffic-mod-lyr"
 private const val LYR_TRAFFIC_HEAVY = "odaq-traffic-heavy-lyr"
 private const val LYR_INCIDENTS = "odaq-incidents-lyr"
+private const val LYR_SEARCH_PINS = "odaq-search-pins-lyr"
 private const val LYR_DEST_PIN = "odaq-dest-pin-lyr"
 private const val LYR_USER_PUCK = "odaq-user-puck-lyr"
 
 private const val IMG_USER_PUCK = "odaq-user-puck-img"
 private const val IMG_NAV_CHEVRON = "odaq-nav-chevron-img"
 private const val IMG_DEST_PIN = "odaq-dest-pin-img"
+private const val IMG_SEARCH_PIN = "odaq-search-pin-img"
 
 @Composable
 fun OdaqMapCanvas(
@@ -78,17 +84,30 @@ fun OdaqMapCanvas(
     routes: List<NavigationRoute>,
     selectedRouteIndex: Int,
     selectedPlace: PlaceResult?,
+    searchPins: List<PlaceResult> = emptyList(),
     gpsFix: GpsFix?,
     incidents: List<TrafficIncident>,
     trafficTileUrl: String?,
     cameraCommand: CameraCommand?,
+    cameraBounds: CameraBoundsCommand? = null,
     onMapLongPress: (Double, Double) -> Unit,
+    onSearchPinClick: (PlaceResult) -> Unit = {},
+    onMapPoiTap: (String?, Double, Double) -> Unit = { _, _, _ -> },
+    onEmptyMapTap: () -> Unit = {},
     onViewportChanged: (GeoPoint, Double, Double, Double, Double) -> Unit,
     onUserDraggedMap: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+
+    val currentSearchPins by rememberUpdatedState(searchPins)
+    val currentOnSearchPinClick by rememberUpdatedState(onSearchPinClick)
+    val currentOnMapPoiTap by rememberUpdatedState(onMapPoiTap)
+    val currentOnEmptyMapTap by rememberUpdatedState(onEmptyMapTap)
+    val currentOnMapLongPress by rememberUpdatedState(onMapLongPress)
+    val currentOnViewportChanged by rememberUpdatedState(onViewportChanged)
+    val currentOnUserDraggedMap by rememberUpdatedState(onUserDraggedMap)
 
     val mapView = remember {
         MapView(context).apply {
@@ -100,7 +119,6 @@ fun OdaqMapCanvas(
     var styleReadyNonce by remember { mutableStateOf(0) }
     val appliedStyleKey = remember { mutableStateOf("") }
 
-    // Forward full Android lifecycle to MapLibre Native MapView
     DisposableEffect(lifecycleOwner, mapView) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
@@ -120,7 +138,7 @@ fun OdaqMapCanvas(
         }
     }
 
-    // Apply ODAQ 2.0 Map Style whenever dark/AMOLED/light or 3D/2D/Satellite changes
+    // Apply ODAQ Map Style whenever dark/AMOLED/light or 3D/2D/Satellite changes
     LaunchedEffect(mapInstance, isDark, isAmoled, mapLayer) {
         val map = mapInstance ?: return@LaunchedEffect
         val key = "${isDark}_${isAmoled}_${mapLayer.name}"
@@ -134,13 +152,14 @@ fun OdaqMapCanvas(
         }
     }
 
-    // Update routes, traffic flow overlay, incidents, destination pin, and ODAQ user puck/arrow
+    // Update routes, traffic flow overlay, incidents, search pins, destination pin, and ODAQ user puck/arrow
     LaunchedEffect(
         mapInstance,
         styleReadyNonce,
         routes,
         selectedRouteIndex,
         selectedPlace,
+        searchPins,
         gpsFix,
         incidents,
         trafficTileUrl,
@@ -175,7 +194,7 @@ fun OdaqMapCanvas(
         style.getSourceAs<GeoJsonSource>(SRC_ACTIVE_ROUTE)
             ?.setGeoJson(FeatureCollection.fromFeatures(activeFeatures))
 
-        // 4. Route Traffic Congestion Segments (real TomTom route delay segments)
+        // 4. Route Traffic Congestion Segments
         val trafficSegFeatures = ArrayList<Feature>()
         if (activeRoute != null) {
             for (seg in activeRoute.trafficSegments) {
@@ -205,14 +224,27 @@ fun OdaqMapCanvas(
         style.getSourceAs<GeoJsonSource>(SRC_INCIDENTS)
             ?.setGeoJson(FeatureCollection.fromFeatures(incFeatures))
 
-        // 6. Selected Place Pin
+        // 6. Search / Category Result Pins on Map (Google Maps-style clickable map pins!)
+        val searchPinFeatures = searchPins
+            .filter { selectedPlace == null || it.id != selectedPlace.id }
+            .take(25)
+            .map { p ->
+                Feature.fromGeometry(Point.fromLngLat(p.lon, p.lat)).apply {
+                    addStringProperty("place_id", p.id)
+                    addStringProperty("name", p.name)
+                }
+            }
+        style.getSourceAs<GeoJsonSource>(SRC_SEARCH_PINS)
+            ?.setGeoJson(FeatureCollection.fromFeatures(searchPinFeatures))
+
+        // 7. Selected Place Pin
         val pinFeatures = if (selectedPlace != null) {
             listOf(Feature.fromGeometry(Point.fromLngLat(selectedPlace.lon, selectedPlace.lat)))
         } else emptyList()
         style.getSourceAs<GeoJsonSource>(SRC_DEST_PIN)
             ?.setGeoJson(FeatureCollection.fromFeatures(pinFeatures))
 
-        // 7. User Location Puck (Navigation Chevron in active nav; ODAQ Ring+Dot in explore)
+        // 8. User Location Puck (Navigation Chevron in active nav; ODAQ Ring+Dot in explore)
         val puckFeatures = if (gpsFix != null) {
             listOf(
                 Feature.fromGeometry(Point.fromLngLat(gpsFix.lon, gpsFix.lat)).apply {
@@ -228,7 +260,7 @@ fun OdaqMapCanvas(
         )
     }
 
-    // Smooth physics-like camera animations (faster 450ms interpolation during active GPS drive)
+    // Smooth camera position animations
     LaunchedEffect(mapInstance, cameraCommand) {
         val map = mapInstance ?: return@LaunchedEffect
         val cmd = cameraCommand ?: return@LaunchedEffect
@@ -238,8 +270,28 @@ fun OdaqMapCanvas(
             .tilt(cmd.tilt)
             .bearing(cmd.bearing)
             .build()
-        val durationMs = if (isNavigating) 450 else 650
+        val durationMs = if (isNavigating) 450 else 600
         map.animateCamera(CameraUpdateFactory.newCameraPosition(position), durationMs)
+    }
+
+    // Google Maps-style camera bounds fit (frames full route or search pin cluster nicely!)
+    LaunchedEffect(mapInstance, cameraBounds) {
+        val map = mapInstance ?: return@LaunchedEffect
+        val cmd = cameraBounds ?: return@LaunchedEffect
+        if (cmd.points.size < 2) return@LaunchedEffect
+        runCatching {
+            val builder = LatLngBounds.Builder()
+            cmd.points.forEach { builder.include(LatLng(it.lat, it.lon)) }
+            val bounds = builder.build()
+            val density = context.resources.displayMetrics.density
+            val padH = (56 * density).toInt()
+            val padTop = (150 * density).toInt()
+            val padBottom = (340 * density).toInt()
+            map.animateCamera(
+                CameraUpdateFactory.newLatLngBounds(bounds, padH, padTop, padH, padBottom),
+                700
+            )
+        }
     }
 
     AndroidView(
@@ -248,36 +300,69 @@ fun OdaqMapCanvas(
             mapView.getMapAsync { map ->
                 mapInstance = map
                 map.uiSettings.apply {
-                    // Integrated Liquid Glass compass/orientation control replaces legacy top-left widget
                     isCompassEnabled = false
                     isLogoEnabled = false
                     isAttributionEnabled = true
-                    attributionGravity = android.view.Gravity.TOP or android.view.Gravity.START
-                    setAttributionMargins(28, 120, 0, 0)
+                    attributionGravity = android.view.Gravity.BOTTOM or android.view.Gravity.START
+                    setAttributionMargins(22, 0, 0, 210)
                     isTiltGesturesEnabled = true
                     isRotateGesturesEnabled = true
                     isQuickZoomGesturesEnabled = true
                 }
-                // Default initial camera centered on Ankara, Türkiye
                 map.cameraPosition = CameraPosition.Builder()
                     .target(LatLng(39.92077, 32.85411))
                     .zoom(12.2)
                     .tilt(if (mapLayer == MapLayerType.VECTOR_3D) 42.0 else 0.0)
                     .build()
 
+                // Single-tap: check Search Pins -> Traffic Incidents -> Vector Map POI Labels -> Empty Map!
+                map.addOnMapClickListener { latLng ->
+                    val screenPt = map.projection.toScreenLocation(latLng)
+                    val pinHits = map.queryRenderedFeatures(screenPt, LYR_SEARCH_PINS)
+                    val firstPin = pinHits.firstOrNull()
+                    if (firstPin != null && firstPin.hasProperty("place_id")) {
+                        val pid = firstPin.getStringProperty("place_id")
+                        val match = currentSearchPins.firstOrNull { it.id == pid }
+                        if (match != null) {
+                            currentOnSearchPinClick(match)
+                            return@addOnMapClickListener true
+                        }
+                    }
+
+                    val incidentHits = map.queryRenderedFeatures(screenPt, LYR_INCIDENTS)
+                    val firstInc = incidentHits.firstOrNull()
+                    if (firstInc != null) {
+                        val title = firstInc.getStringProperty("title")
+                        currentOnMapPoiTap(title, latLng.latitude, latLng.longitude)
+                        return@addOnMapClickListener true
+                    }
+
+                    val poiHits = map.queryRenderedFeatures(screenPt, "poi-labels")
+                    val firstPoi = poiHits.firstOrNull()
+                    if (firstPoi != null) {
+                        val poiName = firstPoi.getStringProperty("name:tr")
+                            ?: firstPoi.getStringProperty("name")
+                        currentOnMapPoiTap(poiName, latLng.latitude, latLng.longitude)
+                        return@addOnMapClickListener true
+                    }
+
+                    currentOnEmptyMapTap()
+                    false
+                }
+
                 map.addOnMapLongClickListener { latLng ->
-                    onMapLongPress(latLng.latitude, latLng.longitude)
+                    currentOnMapLongPress(latLng.latitude, latLng.longitude)
                     true
                 }
                 map.addOnCameraMoveStartedListener { reason ->
                     if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) {
-                        onUserDraggedMap()
+                        currentOnUserDraggedMap()
                     }
                 }
                 map.addOnCameraIdleListener {
                     val target = map.cameraPosition.target ?: return@addOnCameraIdleListener
                     val bounds = map.projection.visibleRegion.latLngBounds
-                    onViewportChanged(
+                    currentOnViewportChanged(
                         GeoPoint(target.latitude, target.longitude),
                         bounds.latitudeSouth,
                         bounds.longitudeWest,
@@ -295,11 +380,13 @@ private fun setupOdaqOverlays(style: Style, isDark: Boolean) {
     style.addImage(IMG_USER_PUCK, createOdaqUserPuckBitmap(isDark))
     style.addImage(IMG_NAV_CHEVRON, createOdaqNavChevronBitmap())
     style.addImage(IMG_DEST_PIN, createDestinationPinBitmap())
+    style.addImage(IMG_SEARCH_PIN, createSearchResultPinBitmap())
 
     style.addSource(GeoJsonSource(SRC_ALT_ROUTES))
     style.addSource(GeoJsonSource(SRC_ACTIVE_ROUTE))
     style.addSource(GeoJsonSource(SRC_TRAFFIC_SEGS))
     style.addSource(GeoJsonSource(SRC_INCIDENTS))
+    style.addSource(GeoJsonSource(SRC_SEARCH_PINS))
     style.addSource(GeoJsonSource(SRC_DEST_PIN))
     style.addSource(GeoJsonSource(SRC_USER_PUCK))
 
@@ -376,7 +463,26 @@ private fun setupOdaqOverlays(style: Style, isDark: Boolean) {
         )
     )
 
-    // Destination Pin
+    // Search / Category Result Pins on Map with Crisp Labels
+    style.addLayer(
+        SymbolLayer(LYR_SEARCH_PINS, SRC_SEARCH_PINS).withProperties(
+            PropertyFactory.iconImage(IMG_SEARCH_PIN),
+            PropertyFactory.iconAnchor(Property.ICON_ANCHOR_BOTTOM),
+            PropertyFactory.iconAllowOverlap(true),
+            PropertyFactory.textField(Expression.get("name")),
+            PropertyFactory.textFont(arrayOf("Noto Sans Bold")),
+            PropertyFactory.textSize(11.5f),
+            PropertyFactory.textOffset(arrayOf(0f, 0.9f)),
+            PropertyFactory.textAnchor(Property.TEXT_ANCHOR_TOP),
+            PropertyFactory.textMaxWidth(9f),
+            PropertyFactory.textColor(if (isDark) "#FFFFFF" else "#0F172A"),
+            PropertyFactory.textHaloColor(if (isDark) "#0B1018" else "#FFFFFF"),
+            PropertyFactory.textHaloWidth(1.8f),
+            PropertyFactory.textOptional(true)
+        )
+    )
+
+    // Selected Destination Pin
     style.addLayer(
         SymbolLayer(LYR_DEST_PIN, SRC_DEST_PIN).withProperties(
             PropertyFactory.iconImage(IMG_DEST_PIN),
@@ -426,10 +532,6 @@ private fun updateTrafficTileOverlay(style: Style, trafficTileUrl: String?) {
     }
 }
 
-/**
- * Draws the sleek ODAQ explore-mode location marker:
- * Precision outer ring + matte ODAQ Cobalt Blue core dot + subtle heading pointer.
- */
 private fun createOdaqUserPuckBitmap(isDark: Boolean): Bitmap {
     val size = 108
     val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
@@ -473,10 +575,6 @@ private fun createOdaqUserPuckBitmap(isDark: Boolean): Bitmap {
     return bmp
 }
 
-/**
- * Draws the approved Active Navigation chevron puck matching ODAQ_MAPS_Navigation.png:
- * Matte ODAQ Cobalt Blue directional chevron framed by a crisp white border on a dark grounding disc.
- */
 private fun createOdaqNavChevronBitmap(): Bitmap {
     val size = 128
     val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
@@ -484,7 +582,6 @@ private fun createOdaqNavChevronBitmap(): Bitmap {
     val cx = size / 2f
     val cy = size / 2f
 
-    // Subtle dark grounding disc beneath the arrow
     val baseDisc = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#780B1018")
         style = Paint.Style.FILL
@@ -512,6 +609,47 @@ private fun createOdaqNavChevronBitmap(): Bitmap {
 
     canvas.drawPath(chevron, fillPaint)
     canvas.drawPath(chevron, strokePaint)
+    return bmp
+}
+
+private fun createSearchResultPinBitmap(): Bitmap {
+    val w = 58
+    val h = 72
+    val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bmp)
+    val cx = w / 2f
+
+    val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#FFFFFF")
+        style = Paint.Style.FILL
+    }
+    val pinPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#E03E3E")
+        style = Paint.Style.FILL
+    }
+    val outerPath = Path().apply {
+        moveTo(cx, h - 2f)
+        lineTo(cx - 19f, 34f)
+        lineTo(cx + 19f, 34f)
+        close()
+    }
+    canvas.drawPath(outerPath, borderPaint)
+    canvas.drawCircle(cx, 27f, 22f, borderPaint)
+
+    val pinPath = Path().apply {
+        moveTo(cx, h - 7f)
+        lineTo(cx - 16f, 34f)
+        lineTo(cx + 16f, 34f)
+        close()
+    }
+    canvas.drawPath(pinPath, pinPaint)
+    canvas.drawCircle(cx, 27f, 18.5f, pinPaint)
+
+    val innerDot = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#FFFFFF")
+        style = Paint.Style.FILL
+    }
+    canvas.drawCircle(cx, 27f, 6.5f, innerDot)
     return bmp
 }
 

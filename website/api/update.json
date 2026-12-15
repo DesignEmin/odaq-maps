@@ -1,12 +1,12 @@
 {
-  "versionCode": 20001,
-  "versionName": "2.0.1",
-  "apkUrl": "https://github.com/DesignEmin/odaq-maps/releases/download/v2.0.1/ODAQ-Maps-v2.0.1-release.apk",
-  "sizeBytes": 52853904,
+  "versionCode": 30000,
+  "versionName": "3.0.0",
+  "apkUrl": "https://github.com/DesignEmin/odaq-maps/releases/download/v3.0.0/ODAQ-Maps-v3.0.0-release.apk",
+  "sizeBytes": 52870826,
   "sizeLabel": "50.4 MB",
-  "sha256": "acbc06555204d5dfdd463a41210d5adc36218b0018c07451884bba027ff2c9d5",
+  "sha256": "30bcfbd6528a314fc3f43c2e5c6ad6f8c8e147e938a04c8dbb61a176a38e7e24",
   "releaseDate": "2026-12-15",
   "minAndroidSdk": 26,
-  "releaseNotesTr": "v2.0.1: Karanlık ve AMOLED modda tam metin okunabilirliği (LocalContentColor + yüksek kontrastlı panel ve harita etiketleri), 8 katmanlı genişletilmiş paralel arama (düzeltilmiş Overpass POSIX regex, ArcGIS 3'lü adres+POI araması, Wikipedia TR, Türkçe karakter uyumlu sıralama) ve metne/konuma uyarlanan arama ekranı (Yakınımda / Harita Alanı / Tüm Türkiye).",
-  "releaseNotesEn": "v2.0.1: Full dark & AMOLED text readability fix (LocalContentColor + high-contrast panels and map labels), expanded 8-layer parallel search (fixed Overpass POSIX regex, ArcGIS triple address+POI pass, Wikipedia geosearch, Turkish diacritic-folded ranking), and text/location-adaptive search UI (Near Me / Map Area / All Türkiye)."
+  "releaseNotesTr": "v3.0.0 Google Maps Deneyimi & 1,29 Milyon Türkiye İşletme İndeksi: Overture Maps 2026-11 açık veri tabanından 1.289.416 gerçek Türkiye işletmesi/fabrikası/restoranı/eczanesi telefon ve adresleriyle entegre edildi, gereksiz kapsam sekmeleri kaldırıldı, üstte yüzen arama çubuğu + kategori hapları, haritada çoklu sonuç pinleri, haritada tek dokunuşla işletme kartı, katmanlar menüsü, 1 dokunuşla Başlat, düzenlenebilir başlangıç/yön değiştirme ve özel yer kaydetme eklendi.",
+  "releaseNotesEn": "v3.0.0 Google Maps Parity & 1.29M Türkiye Business Index: Integrated 1,289,416 real Turkish businesses/factories/shops/restaurants with phones & addresses from Overture Maps 2026-11 open data, removed manual scope tabs for pure Google Maps search, floating top search bar + category pills, clickable search pins on map, single-tap map POIs, Map Layers sheet, 1-tap Start, editable/swappable route origin, and custom place saving."
 }

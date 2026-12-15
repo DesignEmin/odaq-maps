@@ -5,7 +5,6 @@ import com.odaq.maps.data.model.DistanceUnit
 import com.odaq.maps.data.model.GeoPoint
 import com.odaq.maps.data.model.MapLayerType
 import com.odaq.maps.data.model.PlaceResult
-import com.odaq.maps.data.model.SearchScope
 import com.odaq.maps.data.remote.SearchRepository
 import com.odaq.maps.map.OdaqMapStyleBuilder
 import com.odaq.maps.util.GeoMath
@@ -49,12 +48,10 @@ class GeoMathTest {
             GeoPoint(39.9200, 32.8600),
             GeoPoint(39.9200, 32.8700)
         )
-        // On-route point
         val onRoute = GeoMath.snapToRoute(GeoPoint(39.92005, 32.8550), route)
         assertTrue("Expected < 10m off-route, got ${onRoute.distanceFromRouteMeters}", onRoute.distanceFromRouteMeters < 10.0)
         assertTrue("Expected remaining > 1000m", onRoute.remainingDistanceMeters > 1000.0)
 
-        // Off-route point (~110m north)
         val offRoute = GeoMath.snapToRoute(GeoPoint(39.9210, 32.8550), route)
         assertTrue("Expected > 80m off-route, got ${offRoute.distanceFromRouteMeters}", offRoute.distanceFromRouteMeters > 80.0)
     }
@@ -80,7 +77,7 @@ class GeoMathTest {
     }
 
     private fun wednesdayAt(hour: Int): Long = Calendar.getInstance().apply {
-        set(2026, Calendar.DECEMBER, 16, hour, 0, 0) // 16 Dec 2026 is a Wednesday
+        set(2026, Calendar.DECEMBER, 16, hour, 0, 0)
         set(Calendar.MILLISECOND, 0)
     }.timeInMillis
 
@@ -96,7 +93,7 @@ class GeoMathTest {
     }
 
     @Test
-    fun turkishSearchFoldingAndOverpassPosixRegexWork() {
+    fun turkishSearchFoldingOverpassRegexAndOvertureShardResolutionWork() {
         assertEquals("kizilay ankara", SearchRepository.foldTurkish("Kızılay, Ankara"))
         assertEquals("file metal yapi sanayii", SearchRepository.foldTurkish("FİLE METAL YAPI SANAYİİ"))
         assertEquals("saray kahramankazan", SearchRepository.cleanTurkishAddressQuery("Saray Mahallesi Kahramankazan"))
@@ -105,6 +102,13 @@ class GeoMathTest {
         assertFalse("POSIX regex must never contain Java \\Q", regex.contains("\\Q"))
         assertFalse("POSIX regex must never contain Java \\E", regex.contains("\\E"))
         assertTrue(Regex(regex, RegexOption.IGNORE_CASE).containsMatchIn("FİLE METAL YAPI SANAYİİ"))
+
+        val shards = setOf("kes", "ke_", "ro", "z_")
+        val split2 = setOf("ke")
+        assertEquals("kes", SearchRepository.resolveOvertureShard("KESSAN", shards, split2))
+        assertEquals("ke_", SearchRepository.resolveOvertureShard("Kezban", shards, split2))
+        assertEquals("ro", SearchRepository.resolveOvertureShard("Rol", shards, split2))
+        assertEquals("z_", SearchRepository.resolveOvertureShard("Zyx", shards, split2))
     }
 
     @Test
@@ -116,7 +120,6 @@ class GeoMathTest {
         val ranked = SearchRepository.rankAndDedupe(
             query = "saray mahallesi kahramankazan",
             userOrigin = ankara,
-            scope = SearchScope.NEARBY,
             primary = listOf(noise, realMatch),
             secondary = emptyList()
         )

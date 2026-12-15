@@ -6,7 +6,6 @@ import com.odaq.maps.data.model.AppLanguage
 import com.odaq.maps.data.model.GeoPoint
 import com.odaq.maps.data.model.PlaceResult
 import com.odaq.maps.data.model.PoiCategory
-import com.odaq.maps.data.model.SearchScope
 import com.odaq.maps.util.GeoMath
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -33,15 +32,17 @@ import java.util.concurrent.TimeUnit
 import kotlin.math.ln
 
 /**
- * High-recall multi-engine parallel search repository engineered for Türkiye & global POI/address coverage:
- * 1. Direct coordinates (offline & online)
+ * Google Maps-grade automatic multi-engine parallel search repository (zero manual scope buttons):
+ * 1. Direct coordinates (instant offline & online)
  * 2. Local Room offline POI index (Turkish diacritic-tolerant)
- * 3. Server-proxied TomTom Orbis Places & Fuzzy Search (when enabled via ODAQ ADMIN)
- * 4. Esri ArcGIS World Geocoder Triple Pass (Suggest+Resolve + Direct Full Address + POI Category, forStorage=false)
- * 5. Photon (Komoot Elasticsearch OSM autocomplete)
- * 6. Nominatim (TR-prioritized + Turkish address-normalized retry + global fallback with extratags)
- * 7. Overpass OSM multi-tag POSIX regex (name/alt_name/brand/operator/official_name, 45km metro radius, Turkish-folding)
- * 8. Wikipedia TR/EN Geosearch (landmarks, neighborhoods, districts, universities, hospitals, parks)
+ * 3. ODAQ Overture Türkiye Places CDN (1.3M+ real Turkish businesses, factories, OSB firms, cafes, shops,
+ *    pharmacies, hotels & offices from Meta + Microsoft + TomTom + Amazon open data, CDLA-Permissive-2.0)
+ * 4. Server-proxied TomTom Orbis Places & Fuzzy Search (when configured via ODAQ ADMIN)
+ * 5. Esri ArcGIS World Geocoder Triple Pass (Suggest+Resolve + Direct Full Address + POI Category + Map Area)
+ * 6. Photon (Komoot Elasticsearch OSM autocomplete)
+ * 7. Nominatim (Türkiye prioritized + cleaned Turkish address retry + global fallback with extratags)
+ * 8. Overpass OSM multi-tag POSIX regex (name/alt_name/brand/operator, 45km metro radius, Turkish-folding)
+ * 9. Wikipedia TR/EN Geosearch (landmarks, neighborhoods, districts, universities, hospitals, parks)
  */
 class SearchRepository(
     private val httpClient: OkHttpClient,
@@ -60,23 +61,25 @@ class SearchRepository(
     private val searchCache = ConcurrentHashMap<String, Pair<Long, List<PlaceResult>>>()
     private val cacheTtlMs = 4 * 60 * 1000L
 
+    // In-memory LRU-like cache for ODAQ Overture Türkiye prefix shards (instant repeat lookups!)
+    private data class OvertureIndexMeta(val shards: Set<String>, val split2: Set<String>)
+    @Volatile
+    private var overtureMeta: OvertureIndexMeta? = null
+    private val overtureMetaMutex = Mutex()
+    private val shardCache = ConcurrentHashMap<String, List<String>>()
+
     suspend fun search(
         query: String,
         near: GeoPoint?,
         language: AppLanguage,
         isOnline: Boolean,
-        mapCenter: GeoPoint? = null,
-        scope: SearchScope = SearchScope.NEARBY
+        mapCenter: GeoPoint? = null
     ): List<PlaceResult> = withContext(Dispatchers.IO) {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) return@withContext emptyList()
 
         val distanceAnchor = near ?: mapCenter
-        val biasPoint = when (scope) {
-            SearchScope.MAP_AREA -> mapCenter ?: near
-            SearchScope.NEARBY -> near ?: mapCenter
-            SearchScope.TURKEY_WIDE -> null
-        }
+        val biasPoint = near ?: mapCenter
 
         // 1. Direct coordinate detection (instant offline & online)
         GeoMath.parseCoordinates(trimmed)?.let { coord ->
@@ -127,22 +130,29 @@ class SearchRepository(
         val cfg = proxyClient.refreshConfig(force = false)
         val orbisEnabled = !cfg.maintenanceMode && cfg.features.orbisSearch
 
-        val cacheKey = "${foldedLower}_${scope.name}_${biasPoint?.let { "${(it.lat * 20).toInt()}_${(it.lon * 20).toInt()}" } ?: "w"}_${language.code}_$orbisEnabled"
+        val cacheKey = "${foldedLower}_${biasPoint?.let { "${(it.lat * 20).toInt()}_${(it.lon * 20).toInt()}" } ?: "w"}_${language.code}_$orbisEnabled"
         searchCache[cacheKey]?.let { (ts, cached) ->
             if (System.currentTimeMillis() - ts < cacheTtlMs) {
-                return@withContext rankAndDedupe(trimmed, distanceAnchor, scope, cached, offlineMatches)
+                return@withContext rankAndDedupe(trimmed, distanceAnchor, cached, offlineMatches)
             }
         }
 
         val secondaryMapBias = if (
-            scope == SearchScope.NEARBY &&
             near != null &&
             mapCenter != null &&
-            GeoMath.distanceMeters(near, mapCenter) > 5_000.0
+            GeoMath.distanceMeters(near, mapCenter) > 4_000.0
         ) mapCenter else null
 
-        // 3. Fan-out parallel multi-engine search across all open & proxied sources
+        // 3. Automatic widest-coverage parallel fan-out (Overture 1.3M+ TR + TomTom Orbis + ArcGIS + Photon + Nominatim + Overpass + Wikipedia)
         val combinedOnline = coroutineScope {
+            val overtureDef = async {
+                if (trimmed.length >= 2) {
+                    withTimeoutOrNull(4200L) {
+                        runCatching { queryOvertureTurkeyPlaces(trimmed, distanceAnchor) }
+                            .getOrDefault(emptyList())
+                    }.orEmpty()
+                } else emptyList()
+            }
             val tomtomDef = async {
                 if (orbisEnabled) {
                     runCatching { queryProxyOrbisSearch(trimmed, biasPoint, distanceAnchor, language) }
@@ -151,7 +161,7 @@ class SearchRepository(
             }
             val arcgisDef = async {
                 runCatching {
-                    queryArcGisTriplePass(trimmed, biasPoint, secondaryMapBias, distanceAnchor, scope)
+                    queryArcGisTriplePass(trimmed, biasPoint, secondaryMapBias, distanceAnchor)
                 }.getOrDefault(emptyList())
             }
             val photonDef = async {
@@ -159,34 +169,33 @@ class SearchRepository(
                     .getOrDefault(emptyList())
             }
             val nominatimDef = async {
-                runCatching { queryNominatimSmart(trimmed, biasPoint, distanceAnchor, language, scope) }
+                runCatching { queryNominatimSmart(trimmed, biasPoint, distanceAnchor, language) }
                     .getOrDefault(emptyList())
             }
             val overpassDef = async {
-                val overpassCenter = biasPoint ?: mapCenter ?: near
+                val overpassCenter = mapCenter ?: near
                 if (trimmed.length >= 3 && overpassCenter != null) {
-                    withTimeoutOrNull(5200L) {
-                        val radius = if (scope == SearchScope.MAP_AREA) 28_000 else 45_000
-                        runCatching { queryOverpassByName(trimmed, overpassCenter, distanceAnchor, radius) }
+                    withTimeoutOrNull(4800L) {
+                        runCatching { queryOverpassByName(trimmed, overpassCenter, distanceAnchor, 45_000) }
                             .getOrDefault(emptyList())
                     }.orEmpty()
                 } else emptyList()
             }
             val wikiDef = async {
                 if (trimmed.length >= 3) {
-                    withTimeoutOrNull(3500L) {
+                    withTimeoutOrNull(3200L) {
                         runCatching { queryWikipediaGeosearch(trimmed, distanceAnchor, language) }
                             .getOrDefault(emptyList())
                     }.orEmpty()
                 } else emptyList()
             }
 
-            listOf(tomtomDef, arcgisDef, photonDef, nominatimDef, overpassDef, wikiDef)
+            listOf(overtureDef, tomtomDef, arcgisDef, photonDef, nominatimDef, overpassDef, wikiDef)
                 .awaitAll()
                 .flatten()
         }
 
-        val ranked = rankAndDedupe(trimmed, distanceAnchor, scope, combinedOnline, offlineMatches)
+        val ranked = rankAndDedupe(trimmed, distanceAnchor, combinedOnline, offlineMatches)
         if (ranked.isNotEmpty()) {
             searchCache[cacheKey] = System.currentTimeMillis() to ranked
         }
@@ -194,8 +203,112 @@ class SearchRepository(
     }
 
     /**
-     * Server-proxied TomTom Orbis Places & Fuzzy Search — finds Turkish factories, OSB firms, shops, and house numbers.
+     * Queries ODAQ's hosted Overture Maps 2026-11 Türkiye Places CDN (1.3M+ real Turkish businesses).
+     * Automatically fetches the 1-2 matching prefix shards (gzipped ~40-150 KB over Fastly CDN) and caches in memory.
      */
+    private suspend fun queryOvertureTurkeyPlaces(
+        query: String,
+        distanceAnchor: GeoPoint?
+    ): List<PlaceResult> = coroutineScope {
+        val meta = loadOvertureIndexMeta() ?: return@coroutineScope emptyList()
+        val folded = foldTurkish(query)
+        val allTokens = folded.split(" ").filter { it.length >= 2 }
+        val coreTokens = allTokens.filter { it !in TR_ADMIN_FILLERS }.ifEmpty { allTokens }
+        if (coreTokens.isEmpty()) return@coroutineScope emptyList()
+
+        // Resolve up to 2 unique shards (handles both "kessan metal" and reversed "ankara kessan")
+        val shardKeys = coreTokens.take(2)
+            .mapNotNull { resolveOvertureShard(it, meta.shards, meta.split2) }
+            .distinct()
+        if (shardKeys.isEmpty()) return@coroutineScope emptyList()
+
+        val shardLines = shardKeys.map { key ->
+            async { fetchOvertureShard(key) }
+        }.awaitAll().flatten()
+
+        if (shardLines.isEmpty()) return@coroutineScope emptyList()
+
+        val matched = ArrayList<PlaceResult>(64)
+        for (line in shardLines) {
+            val cols = line.split('\t')
+            if (cols.size < 7) continue
+            val name = cols[0]
+            val addr = cols[1]
+            val nameFold = foldTurkish(name)
+            val hay = "$nameFold ${foldTurkish(addr)}"
+            if (!coreTokens.all { hay.contains(it) }) continue
+
+            val lat = cols[5].toDoubleOrNull() ?: continue
+            val lon = cols[6].toDoubleOrNull() ?: continue
+            val cat = cols[2]
+            val phone = cols[3].takeIf { it.isNotBlank() }
+            val web = cols[4].takeIf { it.isNotBlank() }
+
+            matched.add(
+                PlaceResult(
+                    id = "ovt_${(lat * 1e5).toInt()}_${(lon * 1e5).toInt()}_${name.hashCode()}",
+                    name = name,
+                    address = addr,
+                    lat = lat,
+                    lon = lon,
+                    category = cat,
+                    phone = phone,
+                    website = web,
+                    distanceMeters = distanceAnchor?.let { GeoMath.distanceMeters(it.lat, it.lon, lat, lon) },
+                    isOffline = false
+                )
+            )
+            if (matched.size >= 120) break
+        }
+
+        // Pre-sort Overture matches by proximity + exactness and return top 30 to merger
+        matched.sortedBy { p ->
+            val nf = foldTurkish(p.name)
+            val exactBonus = if (nf == folded || nf.startsWith(folded)) -500.0 else 0.0
+            val distKm = (p.distanceMeters ?: 200_000.0) / 1000.0
+            exactBonus + ln(distKm + 1.0) * 65.0
+        }.take(30)
+    }
+
+    private suspend fun loadOvertureIndexMeta(): OvertureIndexMeta? {
+        overtureMeta?.let { return it }
+        return overtureMetaMutex.withLock {
+            overtureMeta?.let { return@withLock it }
+            runCatching {
+                val req = Request.Builder()
+                    .url("$OVERTURE_CDN_BASE/index.json")
+                    .header("User-Agent", BuildConfig.APP_USER_AGENT)
+                    .build()
+                fastClient.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) return@use null
+                    val root = json.parseToJsonElement(resp.body?.string().orEmpty()).jsonObject
+                    val shards = root["shards"]?.jsonArray?.mapNotNull { it.jsonPrimitive.content }?.toSet().orEmpty()
+                    val split2 = root["split2"]?.jsonArray?.mapNotNull { it.jsonPrimitive.content }?.toSet().orEmpty()
+                    if (shards.isEmpty()) null else OvertureIndexMeta(shards, split2).also { overtureMeta = it }
+                }
+            }.getOrNull()
+        }
+    }
+
+    private fun fetchOvertureShard(shardKey: String): List<String> {
+        shardCache[shardKey]?.let { return it }
+        val lines = runCatching {
+            val req = Request.Builder()
+                .url("$OVERTURE_CDN_BASE/$shardKey.tsv")
+                .header("User-Agent", BuildConfig.APP_USER_AGENT)
+                .build()
+            fastClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@use emptyList()
+                resp.body?.string().orEmpty().lineSequence().filter { it.isNotBlank() }.toList()
+            }
+        }.getOrDefault(emptyList())
+        if (lines.isNotEmpty()) {
+            if (shardCache.size > 24) shardCache.clear()
+            shardCache[shardKey] = lines
+        }
+        return lines
+    }
+
     private fun queryProxyOrbisSearch(
         query: String,
         biasPoint: GeoPoint?,
@@ -244,21 +357,15 @@ class SearchRepository(
 
     /**
      * Esri ArcGIS World Geocoder Triple Pass (forStorage=false, transient interactive display):
-     * 1. Suggest + magicKey resolve (prefix autocomplete)
-     * 2. Direct findAddressCandidates (full Turkish multi-word addresses/neighborhoods that `suggest` misses)
-     * 3. POI-focused findAddressCandidates (commercial businesses, offices, shops, cafes, factories)
-     * 4. Optional secondary map-center pass when user panned map away from GPS
+     * Suggest+Resolve + Direct Full Address + POI Category + Map-Center Secondary Pass.
      */
     private suspend fun queryArcGisTriplePass(
         query: String,
         biasPoint: GeoPoint?,
         secondaryMapBias: GeoPoint?,
-        distanceAnchor: GeoPoint?,
-        scope: SearchScope
+        distanceAnchor: GeoPoint?
     ): List<PlaceResult> = coroutineScope {
-        val useTurkeyFilter = scope == SearchScope.TURKEY_WIDE ||
-            biasPoint == null ||
-            isLikelyInTurkey(biasPoint)
+        val useTurkeyFilter = biasPoint == null || isLikelyInTurkey(biasPoint)
         val cleaned = cleanTurkishAddressQuery(query)
 
         val suggestDef = async {
@@ -451,9 +558,6 @@ class SearchRepository(
         }
     }
 
-    /**
-     * Photon (Komoot Elasticsearch OSM autocomplete) — great for prefix & fuzzy OSM search on user phones.
-     */
     private fun queryPhoton(
         query: String,
         biasPoint: GeoPoint?,
@@ -511,28 +615,20 @@ class SearchRepository(
         }
     }
 
-    /**
-     * Nominatim smart multi-pass:
-     * 1. Raw query prioritized in Türkiye (with optional viewbox bias in MAP_AREA / NEARBY)
-     * 2. Normalized Turkish address retry (e.g. "saray mahallesi kahramankazan" -> "saray kahramankazan") when raw has < 3 hits
-     * 3. Global fallback when user searches international destinations
-     */
     private suspend fun queryNominatimSmart(
         query: String,
         biasPoint: GeoPoint?,
         distanceAnchor: GeoPoint?,
-        language: AppLanguage,
-        scope: SearchScope
+        language: AppLanguage
     ): List<PlaceResult> {
-        val inTr = scope == SearchScope.TURKEY_WIDE || biasPoint == null || isLikelyInTurkey(biasPoint)
-        val viewboxCenter = if (scope == SearchScope.TURKEY_WIDE) null else biasPoint
-        val trResults = queryNominatim(query, viewboxCenter, distanceAnchor, language, countryCodes = if (inTr) "tr" else null)
+        val inTr = biasPoint == null || isLikelyInTurkey(biasPoint)
+        val trResults = queryNominatim(query, biasPoint, distanceAnchor, language, countryCodes = if (inTr) "tr" else null)
 
         val extra = ArrayList<PlaceResult>()
         val cleaned = cleanTurkishAddressQuery(query)
         if (trResults.size < 3 && cleaned.length >= 3 && cleaned != foldTurkish(query)) {
             extra.addAll(
-                queryNominatim(cleaned, viewboxCenter, distanceAnchor, language, countryCodes = if (inTr) "tr" else null)
+                queryNominatim(cleaned, biasPoint, distanceAnchor, language, countryCodes = if (inTr) "tr" else null)
             )
         }
         if ((trResults.size + extra.size) < 3 && inTr) {
@@ -594,10 +690,6 @@ class SearchRepository(
         }
     }
 
-    /**
-     * Overpass multi-tag POSIX ERE regex search — catches factories, OSB companies, industrial plants,
-     * shops, offices, and buildings tagged in OSM under name / alt_name / official_name / brand / operator.
-     */
     private fun queryOverpassByName(
         query: String,
         center: GeoPoint,
@@ -637,10 +729,6 @@ class SearchRepository(
         return emptyList()
     }
 
-    /**
-     * Wikipedia Geosearch (tr.wikipedia.org / en.wikipedia.org) — captures Turkish landmarks, neighborhoods,
-     * districts, universities, hospitals, parks, and OSB/industrial zones with verified coordinates.
-     */
     private fun queryWikipediaGeosearch(
         query: String,
         distanceAnchor: GeoPoint?,
@@ -772,7 +860,7 @@ class SearchRepository(
     suspend fun searchNearbyCategory(
         category: PoiCategory,
         center: GeoPoint,
-        radiusMeters: Int = 3500,
+        radiusMeters: Int = 4000,
         isOnline: Boolean
     ): List<PlaceResult> = withContext(Dispatchers.IO) {
         val offlinePois = dao.searchOfflinePois(category.osmValue, 25)
@@ -801,69 +889,73 @@ class SearchRepository(
             if (System.currentTimeMillis() - ts < cacheTtlMs) return@withContext cached
         }
 
-        // Try server-proxied TomTom Orbis Nearby Category Search first
-        val cfg = proxyClient.refreshConfig(force = false)
-        if (!cfg.maintenanceMode && cfg.features.orbisSearch) {
-            val orbisNearby = runCatching {
-                val url = proxyClient.getNearbyUrl(category.searchQueryTr, center.lat, center.lon, radiusMeters, "tr-TR")
-                val (code, body) = proxyClient.executeGet(url)
-                if (code in 200..299) parseTomTomSearchResults(body, center) else emptyList()
-            }.getOrDefault(emptyList())
-            if (orbisNearby.isNotEmpty()) {
-                searchCache[cacheKey] = System.currentTimeMillis() to orbisNearby
-                return@withContext orbisNearby
+        // Parallel nearby lookup: TomTom Orbis + Overpass + ArcGIS POI for rich instant map pins!
+        val combined = coroutineScope {
+            val orbisDef = async {
+                val cfg = proxyClient.refreshConfig(force = false)
+                if (!cfg.maintenanceMode && cfg.features.orbisSearch) {
+                    runCatching {
+                        val url = proxyClient.getNearbyUrl(category.searchQueryTr, center.lat, center.lon, radiusMeters, "tr-TR")
+                        val (code, body) = proxyClient.executeGet(url)
+                        if (code in 200..299) parseTomTomSearchResults(body, center) else emptyList()
+                    }.getOrDefault(emptyList())
+                } else emptyList()
             }
+            val overpassDef = async {
+                withTimeoutOrNull(4500L) {
+                    val overpassQuery = String.format(
+                        Locale.US,
+                        """[out:json][timeout:8];(node["%s"="%s"](around:%d,%.5f,%.5f);way["%s"="%s"](around:%d,%.5f,%.5f););out center 30;""",
+                        category.osmKey, category.osmValue, radiusMeters, center.lat, center.lon,
+                        category.osmKey, category.osmValue, radiusMeters, center.lat, center.lon
+                    )
+                    val endpoints = listOf(
+                        "https://overpass-api.de/api/interpreter",
+                        "https://overpass.kumi.systems/api/interpreter",
+                        "https://overpass.private.coffee/api/interpreter"
+                    )
+                    for (endpoint in endpoints) {
+                        val r = runCatching {
+                            val req = Request.Builder()
+                                .url(endpoint)
+                                .header("User-Agent", BuildConfig.APP_USER_AGENT)
+                                .post(FormBody.Builder().add("data", overpassQuery).build())
+                                .build()
+                            fastClient.newCall(req).execute().use { resp ->
+                                if (!resp.isSuccessful) return@use null
+                                val text = resp.body?.string().orEmpty()
+                                if (!text.trimStart().startsWith("{")) return@use null
+                                parseOverpassPois(text, center, category)
+                            }
+                        }.getOrNull()
+                        if (!r.isNullOrEmpty()) return@withTimeoutOrNull r
+                    }
+                    emptyList()
+                }.orEmpty()
+            }
+            val arcDef = async {
+                runCatching {
+                    queryArcGisCandidates(
+                        singleLine = category.searchQueryTr,
+                        magicKey = null,
+                        biasPoint = center,
+                        distanceAnchor = center,
+                        maxLocations = 15,
+                        category = "POI",
+                        useTurkeyFilter = isLikelyInTurkey(center)
+                    )
+                }.getOrDefault(emptyList())
+            }
+            listOf(orbisDef, overpassDef, arcDef).awaitAll().flatten()
         }
 
-        val overpassQuery = String.format(
-            Locale.US,
-            """[out:json][timeout:10];(node["%s"="%s"](around:%d,%.5f,%.5f);way["%s"="%s"](around:%d,%.5f,%.5f););out center 30;""",
-            category.osmKey, category.osmValue, radiusMeters, center.lat, center.lon,
-            category.osmKey, category.osmValue, radiusMeters, center.lat, center.lon
-        )
+        val deduped = rankAndDedupe(category.trLabel, center, combined, offlinePois)
+            .sortedBy { it.distanceMeters ?: Double.MAX_VALUE }
+            .take(25)
 
-        val endpoints = listOf(
-            "https://overpass-api.de/api/interpreter",
-            "https://overpass.kumi.systems/api/interpreter",
-            "https://overpass.private.coffee/api/interpreter"
-        )
-
-        for (endpoint in endpoints) {
-            val result = runCatching {
-                val req = Request.Builder()
-                    .url(endpoint)
-                    .header("User-Agent", BuildConfig.APP_USER_AGENT)
-                    .post(FormBody.Builder().add("data", overpassQuery).build())
-                    .build()
-                fastClient.newCall(req).execute().use { resp ->
-                    if (!resp.isSuccessful) return@use null
-                    val text = resp.body?.string().orEmpty()
-                    if (!text.trimStart().startsWith("{")) return@use null
-                    parseOverpassPois(text, center, category)
-                }
-            }.getOrNull()
-
-            if (!result.isNullOrEmpty()) {
-                searchCache[cacheKey] = System.currentTimeMillis() to result
-                return@withContext result
-            }
-        }
-
-        // Fallback: ArcGIS POI + Nominatim nearby
-        val arcFallback = runCatching {
-            queryArcGisCandidates(
-                singleLine = category.searchQueryTr,
-                magicKey = null,
-                biasPoint = center,
-                distanceAnchor = center,
-                maxLocations = 12,
-                category = "POI",
-                useTurkeyFilter = isLikelyInTurkey(center)
-            )
-        }.getOrDefault(emptyList())
-        if (arcFallback.isNotEmpty()) {
-            searchCache[cacheKey] = System.currentTimeMillis() to arcFallback
-            return@withContext arcFallback
+        if (deduped.isNotEmpty()) {
+            searchCache[cacheKey] = System.currentTimeMillis() to deduped
+            return@withContext deduped
         }
 
         val nomFallback = runCatching {
@@ -962,6 +1054,8 @@ class SearchRepository(
     }
 
     companion object {
+        private const val OVERTURE_CDN_BASE = "https://designemin.github.io/odaq-maps/places-tr"
+
         private val TR_ADMIN_FILLERS = setOf(
             "mahallesi", "mahalle", "mah", "mh",
             "caddesi", "cadde", "cad", "cd",
@@ -970,10 +1064,6 @@ class SearchRepository(
             "no", "kat", "daire"
         )
 
-        /**
-         * Folds Turkish diacritics & casing to clean ASCII lowercase so "Kızılay" == "Kizilay",
-         * "FİLE METAL" == "file metal", "Şişli" == "sisli".
-         */
         fun foldTurkish(input: String): String {
             val sb = StringBuilder(input.length)
             for (ch in input) {
@@ -996,18 +1086,28 @@ class SearchRepository(
                 .trim()
         }
 
-        /**
-         * Strips Turkish administrative filler words like "mahallesi", "cad." for cleaner secondary geocoder queries.
-         */
         fun cleanTurkishAddressQuery(input: String): String {
             val tokens = foldTurkish(input).split(" ").filter { it.isNotBlank() && it !in TR_ADMIN_FILLERS }
             return tokens.joinToString(" ")
         }
 
-        /**
-         * Builds a valid POSIX ERE regex for Overpass QL (never uses Java's unsupported \Q...\E)
-         * with Turkish diacritic character classes so "sisli" matches "Şişli" and "file metal" matches "FİLE METAL".
-         */
+        fun resolveOvertureShard(token: String, shards: Set<String>, split2: Set<String>): String? {
+            val alnum = foldTurkish(token).replace(" ", "")
+            if (alnum.length < 2) return null
+            val p2 = alnum.substring(0, 2)
+            if (p2 in split2) {
+                if (alnum.length >= 3) {
+                    val p3 = alnum.substring(0, 3)
+                    if (p3 in shards) return p3
+                }
+                val fb2 = "${p2}_"
+                if (fb2 in shards) return fb2
+            }
+            if (p2 in shards) return p2
+            val fb1 = "${alnum[0]}_"
+            return if (fb1 in shards) fb1 else null
+        }
+
         fun buildOverpassPosixRegex(query: String): String {
             val tokens = foldTurkish(query)
                 .split(" ")
@@ -1035,13 +1135,13 @@ class SearchRepository(
         }
 
         /**
-         * Deduplicates overlapping POIs (< 65m with similar folded names, keeping richer metadata)
-         * and ranks by Turkish-folded text relevance + scope-aware proximity.
+         * Google Maps-style automatic ranking:
+         * Exact & multi-token text relevance ALWAYS dominate (even nationwide), while equal-relevance
+         * results (like chain stores or generic terms) naturally sort closest-first!
          */
         fun rankAndDedupe(
             query: String,
             userOrigin: GeoPoint?,
-            scope: SearchScope,
             primary: List<PlaceResult>,
             secondary: List<PlaceResult>
         ): List<PlaceResult> {
@@ -1053,7 +1153,7 @@ class SearchRepository(
             for (item in (primary + secondary)) {
                 val itemFold = foldTurkish(item.name)
                 val existingIdx = deduped.indexOfFirst { existing ->
-                    val close = GeoMath.distanceMeters(existing.lat, existing.lon, item.lat, item.lon) < 65.0
+                    val close = GeoMath.distanceMeters(existing.lat, existing.lon, item.lat, item.lon) < 70.0
                     val exFold = foldTurkish(existing.name)
                     val sameName = exFold == itemFold ||
                         (exFold.length >= 3 && itemFold.length >= 3 && (exFold.contains(itemFold) || itemFold.contains(exFold)))
@@ -1062,18 +1162,11 @@ class SearchRepository(
                 if (existingIdx < 0) {
                     deduped.add(item)
                 } else {
-                    // Prefer the entry with richer real metadata (phone, website, openingHours, fuller address)
                     val cur = deduped[existingIdx]
-                    val curRich = (if (cur.phone != null) 2 else 0) + (if (cur.openingHours != null) 2 else 0) + (if (cur.address.length > item.address.length) 1 else 0)
-                    val newRich = (if (item.phone != null) 2 else 0) + (if (item.openingHours != null) 2 else 0) + (if (item.address.length > cur.address.length) 1 else 0)
+                    val curRich = (if (cur.phone != null) 2 else 0) + (if (cur.openingHours != null) 2 else 0) + (if (cur.website != null) 1 else 0) + (if (cur.address.length > item.address.length) 1 else 0)
+                    val newRich = (if (item.phone != null) 2 else 0) + (if (item.openingHours != null) 2 else 0) + (if (item.website != null) 1 else 0) + (if (item.address.length > cur.address.length) 1 else 0)
                     if (newRich > curRich) deduped[existingIdx] = item
                 }
-            }
-
-            val distWeight = when (scope) {
-                SearchScope.TURKEY_WIDE -> 35.0
-                SearchScope.MAP_AREA -> 95.0
-                SearchScope.NEARBY -> 115.0
             }
 
             return deduped.sortedBy { item ->
@@ -1081,21 +1174,21 @@ class SearchRepository(
                 val addrFold = foldTurkish(item.address)
                 val combined = "$nameFold $addrFold"
 
-                val exactName = if (nameFold == qFolded || nameFold == coreTokens.joinToString(" ")) -1500.0 else 0.0
+                val exactName = if (nameFold == qFolded || nameFold == coreTokens.joinToString(" ")) -1600.0 else 0.0
                 val exactPrefix = if (qFolded.isNotEmpty() && nameFold.startsWith(qFolded)) -950.0 else 0.0
-                val corePhraseInName = if (coreTokens.size >= 2 && nameFold.contains(coreTokens.joinToString(" "))) -850.0 else 0.0
+                val corePhraseInName = if (coreTokens.size >= 2 && nameFold.contains(coreTokens.joinToString(" "))) -900.0 else 0.0
                 val nameTokenHits = coreTokens.count { nameFold.contains(it) }
                 val combinedTokenHits = coreTokens.count { combined.contains(it) }
-                val allCoreMatched = if (coreTokens.isNotEmpty() && combinedTokenHits == coreTokens.size) -700.0 else 0.0
-                val tokenScore = (nameTokenHits * -340.0) + ((combinedTokenHits - nameTokenHits) * -190.0)
-                // Penalize noisy results whose name is ONLY a generic filler word like "Mahallesi"
-                val fillerPenalty = if (nameFold in TR_ADMIN_FILLERS && coreTokens.none { nameFold.contains(it) }) 1400.0 else 0.0
-                val zeroCorePenalty = if (coreTokens.isNotEmpty() && combinedTokenHits == 0) 1200.0 else 0.0
+                val allCoreMatched = if (coreTokens.isNotEmpty() && combinedTokenHits == coreTokens.size) -750.0 else 0.0
+                val tokenScore = (nameTokenHits * -350.0) + ((combinedTokenHits - nameTokenHits) * -200.0)
+                val richMetaBonus = (if (item.phone != null) -40.0 else 0.0) + (if (item.address.isNotBlank()) -30.0 else 0.0)
+                val fillerPenalty = if (nameFold in TR_ADMIN_FILLERS && coreTokens.none { nameFold.contains(it) }) 1500.0 else 0.0
+                val zeroCorePenalty = if (coreTokens.isNotEmpty() && combinedTokenHits == 0) 1300.0 else 0.0
 
-                val distKm = (item.distanceMeters ?: userOrigin?.let { GeoMath.distanceMeters(it.lat, it.lon, item.lat, item.lon) } ?: 300_000.0) / 1000.0
-                val distPenalty = ln(distKm + 1.0) * distWeight
+                val distKm = (item.distanceMeters ?: userOrigin?.let { GeoMath.distanceMeters(it.lat, it.lon, item.lat, item.lon) } ?: 250_000.0) / 1000.0
+                val distPenalty = ln(distKm + 1.0) * 85.0
 
-                exactName + exactPrefix + corePhraseInName + allCoreMatched + tokenScore + fillerPenalty + zeroCorePenalty + distPenalty
+                exactName + exactPrefix + corePhraseInName + allCoreMatched + tokenScore + richMetaBonus + fillerPenalty + zeroCorePenalty + distPenalty
             }.take(30)
         }
     }

@@ -37,12 +37,6 @@ enum class MapOrientationMode {
     HEADING_UP
 }
 
-enum class SearchScope {
-    NEARBY,
-    MAP_AREA,
-    TURKEY_WIDE
-}
-
 enum class AppLanguage(val code: String, val localeTag: String) {
     TURKISH("tr", "tr-TR"),
     ENGLISH("en", "en-US")
@@ -57,10 +51,13 @@ enum class PoiCategory(
 ) {
     RESTAURANT("amenity", "restaurant", "Restoran", "Restaurants", "restoran"),
     CAFE("amenity", "cafe", "Kafe", "Cafes", "kafe"),
-    PHARMACY("amenity", "pharmacy", "Eczane", "Pharmacies", "eczane"),
-    HOSPITAL("amenity", "hospital", "Hastane", "Hospitals", "hastane"),
-    MALL("shop", "mall", "AVM", "Malls", "alışveriş merkezi"),
-    FUEL("amenity", "fuel", "Benzinlik", "Gas Stations", "akaryakıt benzinlik")
+    FUEL("amenity", "fuel", "Benzinlik", "Gas", "akaryakıt benzinlik"),
+    PHARMACY("amenity", "pharmacy", "Eczane", "Pharmacy", "eczane"),
+    SUPERMARKET("shop", "supermarket", "Market", "Groceries", "market süpermarket"),
+    HOSPITAL("amenity", "hospital", "Hastane", "Hospital", "hastane"),
+    HOTEL("tourism", "hotel", "Otel", "Hotels", "otel"),
+    PARKING("amenity", "parking", "Otopark", "Parking", "otopark"),
+    MALL("shop", "mall", "AVM", "Malls", "alışveriş merkezi")
 }
 
 @Serializable

@@ -19,3 +19,4 @@ website/downloads/*.apk
 .DS_Store
 Thumbs.db
 android/.kotlin/
+website/places-tr/

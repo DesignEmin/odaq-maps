@@ -237,11 +237,11 @@ export function createDefaultState() {
       maintenanceMessageEn: "ODAQ MAPS is undergoing maintenance. Offline maps and basic GPS remain available."
     },
     release: {
-      versionCode: 20001,
-      versionName: "2.0.1",
-      apkUrl: "https://github.com/DesignEmin/odaq-maps/releases/download/v2.0.1/ODAQ-Maps-v2.0.1-release.apk",
+      versionCode: 30000,
+      versionName: "3.0.0",
+      apkUrl: "https://github.com/DesignEmin/odaq-maps/releases/download/v3.0.0/ODAQ-Maps-v3.0.0-release.apk",
       sizeLabel: "50.4 MB",
-      sha256: "acbc06555204d5dfdd463a41210d5adc36218b0018c07451884bba027ff2c9d5",
+      sha256: "30bcfbd6528a314fc3f43c2e5c6ad6f8c8e147e938a04c8dbb61a176a38e7e24",
       releaseDate: today,
       minAndroidSdk: 26,
       releaseNotesTr: "v2.0.0 Premium UI/UX 2.0: Yeni ODAQ MAPS simgesi, Liquid Glass + AMOLED tema, 3 kademeli ana panel, yeni ODAQ harita stili, yenilenmiş navigasyon ekranı ve sunucu taraflı TomTom canlı trafik.",
@@ -462,7 +462,7 @@ async function fetchTomTomWithFallback(urls, apiKey, acceptBinary = false) {
         headers: {
           "TomTom-Api-Key": apiKey,
           "Accept": acceptBinary ? "image/png,*/*" : "application/json",
-          "User-Agent": "ODAQMaps-Proxy/2.0.1"
+          "User-Agent": "ODAQMaps-Proxy/3.0.0"
         }
       });
       if (res.ok) {
@@ -527,7 +527,7 @@ export async function handleOdaqRequest(request, env, storage) {
     // =========================================================================
 
     if (path === "/v1/health" && request.method === "GET") {
-      return jsonResp({ status: "ok", service: "ODAQ MAPS API Proxy", version: "2.0.1", time: new Date().toISOString() }, 200, cors);
+      return jsonResp({ status: "ok", service: "ODAQ MAPS API Proxy", version: "3.0.0", time: new Date().toISOString() }, 200, cors);
     }
 
     if (path === "/v1/config" && request.method === "GET") {
@@ -570,7 +570,7 @@ export async function handleOdaqRequest(request, env, storage) {
     }
 
     if (path === "/v1/download" && request.method === "GET") {
-      const ver = state.release.versionName || "2.0.1";
+      const ver = state.release.versionName || "3.0.0";
       state.stats.totalDownloads++;
       state.stats.downloadsByVersion[ver] = (state.stats.downloadsByVersion[ver] || 0) + 1;
       await storage.save(state);

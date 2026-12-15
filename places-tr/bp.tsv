@@ -1,8 +1,8 @@
 BP	İzmir-Çeşme Yolu Alaçatı Mahallesi	gas station	+902327231077	https://map.bp.com/tr-TR/TR/petrol-istasyonu/izmir/cesme/17562	38.30191	26.36962
 BP	5065. Sokak 68, Çeşme	gas station	+902327231077	https://www.bp.com/tr_tr/turkey/home.html	38.30338	26.36547
 BP	Atatürk Caddesi 37/1 Hüseyin Avni Baksı Sokak D550 İsmetpaşa, Çanakkale	gas station	+902862173137	https://map.bp.com/tr-TR/TR/petrol-istasyonu/canakkale/canakkale/1009653702	40.14758	26.40977
+Bp	Çanakkale	gas station	+102862173137	http://www.bp.com	40.14708	26.40912
 Bp	Çanakkale	gas station	+902862173137	http://www.bp.com	40.14565	26.40481
-B Plus	İğdelik Sk. Denizkent Sitesi, Çanakkale	bar	+905417173400		40.13332	26.40557
 BP	Ayvacık Yolu	gas station	+902867217447	https://www.bp.com/tr_tr/turkey/home.html	39.49696	26.33259
 BP	3118. Sokak 44/1, Çeşme	gas station	+902327126509	https://www.bp.com/tr_tr/turkey/home.html	38.33509	26.30507
 BP	Londra Asf., İpsala	gas station	+902846169096	https://www.bp.com/tr_tr/turkey/home.html	40.90841	26.37195
@@ -21,6 +21,7 @@ BP	Muğla Fethiye Yolu, Dalaman	gas station	+902526975305	https://www.bp.com/tr_
 BP	Süleyman Demirel Bulvarı 4, Fethiye	gas station	+905323004029	https://www.bp.com/tr_tr/turkey/home.html	36.62383	29.13062
 Bp	Adnan Menderes Bulvarı 72/a, Fethiye	gas station	+902526123142	https://www.bp.com/tr_tr/turkey.html	36.63338	29.13178
 BP	Süleyman Demirel Blv., Fethiye	gas station	+902526465515	http://www.bp.com	36.63145	29.14992
+BP	Muammer Aksoy Bulvarı, Fethiye	gas station	+903266155688	https://www.bp.com/tr_tr/turkey/home.html	36.63373	29.1277
 BP	Mustafa Kemal Bulvarı 161, Fethiye	gas station	+902526131717	https://www.bp.com/tr_tr/turkey/home.html	36.64815	29.12388
 BP	Antalya Fethiye Yolu 23, Seydikemer	gas station	+902526372020	https://www.bp.com/tr_tr/turkey/home.html	36.45409	29.28942
 BP	Fethiye Yolu Caddesi 22, Seydikemer, Muğla	fueling station	+902526778060	https://www.bp.com/tr_tr/turkey/home.html	36.34241	29.29545
@@ -59,12 +60,17 @@ BP	Mersin - Antalya Yolu, Alanya	gas station	+905322358790	https://www.bp.com/tr
 BP	Eski Antalya Cd., Alanya	gas station	+902425225755	https://www.bp.com/tr_tr/turkey/home.html	36.55691	31.98387
 Bp	Akyalı Küme Evler 334, Manavgat	gas station	+902427664703		36.66928	31.64731
 BP	Mersin - Antalya Yolu, Manavgat	fueling station	+902427487879	https://www.bp.com/tr_tr/turkey/home.html	36.72695	31.54897
+Bpn	Demokrasi Blv. No:1, Manavgat, Antalya	bank or credit union	+905065994345	http://www.bpn.com.tr/	36.78622	31.44096
 BP	Konya Manavgat Yolu	gas station	+902427557373	https://www.bp.com/tr_tr/turkey/home.html	36.76733	31.49711
+Bp Petrol	Manavgat	gas station			36.79014	31.44227
 BP	Hasan Fehmi Boztepe Cd., Manavgat	gas station	+902427468100	http://www.bp.com	36.79144	31.41319
+Bp	Manavgat	gas station			36.79149	31.37404
 BP	Köprü Başı Cd., Serik, Antalya	gas station	+902427152902	https://www.bp.com/tr_tr/turkey/home.html	36.87495	31.0531
 BP	Manavgat Selale Karsisi Selale Mah.istiklal Cad.sarilar Koy	gas station	+902427433111	https://www.bp.com/tr_tr/turkey/home.html	36.81334	31.45255
+BPet	Seyran Mh. Müsteşar Yardımcısı Lütfi Elvan Cd. No:157, Ermenek	gas station			36.62083	32.91984
 BP	Mersin Antalya Yolu 147, Silifke	gas station	+903247212285	https://www.bp.com/tr_tr/turkey/home.html	36.38138	34.02856
 BPET PERAKENDE AKARYAKIT	KIZKALESİ MAHALLESİ SİLİFKE-MERSİN BULVARI NO:74 ( Ada:209, Pafta: -, Parsel:1 ) ERDEMLİ / MERSİN	gas station		https://www.bpet.com.tr/en/bayi/1022/	36.46704	34.16002
+Bpet Erdemli	Erdemli	auto dealer			36.60299	34.31588
 BP	Alparslan Türkeş Bulvarı 300a, Erdemli	gas station	+903245156344	http://www.bp.com	36.60879	34.3157
 BP	Alparslan Türkeş Bulvarı 45a, Erdemli	gas station	+903243365782	https://www.bp.com/tr_tr/turkey/home.html	36.68318	34.41724
 BPN Ödeme Kuruluşu A.Ş.	Gazi Mustafa Kemal Bulvarı 892C, Mezitli	financial service	+905322649222	http://www.bpn.com.tr/	36.73557	34.51609
@@ -72,9 +78,12 @@ BPN Ödeme Kuruluşu A.Ş.	35421. Sokak 2B, Mezitli	financial service	+905511315
 BP	Menderes Mah. Gmk Bulvari No:319, Mezitli	gas station	+903243581148	http://www.bp.com	36.74799	34.52876
 BPN Ödeme Kuruluşu A.Ş.	35421. Sokak 2B, Mezitli	financial service	+905511315357	http://www.bpn.com.tr/	36.73996	34.52018
 BPN Ödeme Kuruluşu A.Ş.	Viranşehir Caddesi 18G, Mezitli	financial service	+905497433338	http://www.bpn.com.tr/	36.74809	34.53392
+BPN Ödeme Kuruluşu A.Ş.	Milli Egemenlik Caddesi 30B, Mezitli	financial service	+905538485566	http://www.bpn.com.tr/	36.74878	34.53057
+BPN Ödeme Kuruluşu A.Ş.	Babil Caddesi 6D, Mezitli	financial service	+905379450060	http://www.bpn.com.tr/	36.75667	34.54354
 BP	Hüseyin Okan Merzeci Blv No:17/A, Akdeniz	gas station	+903242356510	https://www.bp.com/tr_tr/turkey/home.html	36.83049	34.64768
 BP	Kuvayi Milliye Caddesi 337, Toroslar	gas station	+903243207734	https://www.bp.com/tr_tr/turkey/home.html	36.81884	34.61172
 Bpet	Akbelen Blv., Toroslar	gas station	+903243217872	www.bpet.com.tr	36.81854	34.59921
+Bpet	Toroslar	lounge			36.81367	34.60597
 BPN Ödeme Kuruluşu A.Ş.	İstiklal Caddesi 13, Akdeniz	financial service	+905414018270	http://www.bpn.com.tr/	36.80194	34.63277
 BPN Ödeme Kuruluşu A.Ş.	ÇANKAYA MAH SIDALI İŞ HANI NO 2, Akdeniz	financial service	+3242382085	http://www.bpn.com.tr/	36.80073	34.62352
 BP	Erdemli 1. Plaj Yolu Yıltaş Erol Apt. 29/C, Akdeniz	gas station	+903245151064	https://www.bp.com/tr_tr/turkey/home.html	36.79984	34.63338
@@ -90,16 +99,18 @@ BPN Ödeme Kuruluşu A.Ş.	23156. Sokak 17A, Yenişehir	financial service	+90531
 BPN Ödeme Kuruluşu A.Ş.	1208. Sokak 4B, Yenişehir	financial service	+903243283283	http://www.bpn.com.tr/	36.7828	34.60967
 BPN Ödeme Kuruluşu A.Ş.	18. Cadde 9A, Yenişehir	financial service	+905378999518	http://www.bpn.com.tr/	36.78484	34.59552
 BP	Hüseyin Okan Merzeci Bulvarı 15, Yenişehir	gas station	+903242356510	https://www.bp.com/tr_tr/turkey/home.html	36.79382	34.59648
+BPN Ödeme Kuruluşu A.Ş.	Silifke Caddesi 113a, Akdeniz	financial service	+905389544623	http://www.bpn.com.tr/	36.79248	34.62051
 Bp	İstiklal Caddesi 153A, Akdeniz	gas station	+903242324740	http://www.bp.com	36.79394	34.6162
 BPN Ödeme Kuruluşu A.Ş.	4309. Sokak 14c, Akdeniz	financial service	+905067472247	http://www.bpn.com.tr/	36.79315	34.62338
 Bp	Gazi Mustafa Kemal Bulvarı 502, Yenişehir	gas station	+903243311313	https://www.bp.com/tr_tr/turkey/home.html	36.77591	34.57092
 BP	MERSIN-ADANA ASFALTI 10.KM ANADOLU MAH. 46, Icel	fueling station		http://www.bp.com	36.8581	34.75547
 Bpet Kazanlı Merkez	Akdeniz	gas station			36.81954	34.75412
+BP	Sıra Küme Yolu Küme Evler 111, Urla	gas station	+902327610044	http://www.bp.com/	38.2877	26.54936
 BP	İzmir Çeşme Caddesi 177 D300, Yenikent Mahallesi, Çesme-Urla Izmir Asfalti, İzmir Çeşme Cd. No:204	gas station	+902327544543	https://www.bp.com/tr_tr/turkey/home.html	38.33632	26.7714
 BP	Çeşme Urla İzmir Asfaltı Caddesi 141	gas station	+905322503682	https://map.bp.com/tr-TR/TR/petrol-istasyonu/izmir/urla-izmir/2129445274	38.33455	26.76779
 BP	CESME YOLU UEZERI NO 111, Urla, İzmir	fueling station	+902327610044	http://www.bp.com	38.34307	26.78528
 BP	Urla/İzmir	fueling station		https://www.bp.com/tr_tr/turkey.html	38.34553	26.78843
-BP	ULAMIS MAHALLESI IZMIR CADDESI NO:233/1, İzmir	fueling station	+902328381521	https://www.bp.com/tr_tr/turkey/home.html	38.2484	26.8312
+BP	ULAMIS MAHALLESI IZMIR CADDESI NO:233/1	fueling station	+902328381521	https://www.bp.com/tr_tr/turkey/home.html	38.2484	26.8312
 BP	Seferihisar Cad No:125, Güzelbahçe	gas station	+902322368017	https://www.bp.com/tr_tr/turkey/home.html	38.31802	26.86081
 BP	Seferihisar Caddesi 66, Güzelbahçe	gas station	+902322341230	https://www.bp.com/tr_tr/turkey/home.html	38.36676	26.87349
 BPN Ödeme Kuruluşu A.Ş.	Mithat Paşa Caddesi 367A, Güzelbahçe	financial service	+902322341990	http://www.bpn.com.tr/	38.37803	26.89223
@@ -108,11 +119,12 @@ BPN Ödeme Kuruluşu A.Ş.	Önder Caddesi 16E, Gaziemir	financial service	+90232
 BP	Akçay Cd. No:56, Gaziemir	gas station	+902323601818	https://www.bp.com/tr_tr/turkey/home.html	38.35493	27.13362
 BP	Akçay Caddesi 34/1, Gaziemir	gas station	+902322645045	https://www.bp.com/tr_tr/turkey/home.html	38.35758	27.13494
 BPN Ödeme Kuruluşu A.Ş.	XX 4165 SK 45 A, Karabağlar	financial service	+902322370296	http://www.bpn.com.tr/	38.37128	27.12944
-BP	Yeşillik Caddesi 279, IZMIR, İzmir	fueling station	+902322374007	http://www.bp.com	38.3811	27.1352
+BP	Yeşillik Caddesi 279, IZMIR	fueling station	+902322374007	http://www.bp.com	38.3811	27.1352
 BPN Ödeme Kuruluşu A.Ş.	679/18. Sokak 65A, Buca	financial service	+902322606565	http://www.bpn.com.tr/	38.36748	27.14857
 BP	Ege Caddesi 2, Gaziemir	gas station	+902328381521	https://www.bp.com/tr_tr/turkey/home.html	38.30802	27.15694
 Bp Sarnıç Sun Rent A Car Oto Yıkaması	Gaziemir	rental service			38.30819	27.15734
 BP	Özdere İzmir Caddesi 35A, Menderes	gas station	+902327974112	https://www.bp.com/tr_tr/turkey/home.html	38.00348	27.12235
+BPM Bilişim A.Ş.	İsmet Kaptan Mah. Hürriyet Bulv. No:4/1 Kavala Plaza K:2 D:28, Çankaya Cd., Konak	technical service	+908504321276	http://www.bpm.com.tr/	38.4264	27.13846
 BPN Ödeme Kuruluşu A.Ş.	Şair Eşref Bulvarı 2, Konak	financial service	+902324835749	http://www.bpn.com.tr/	38.4265	27.13965
 BPN Ödeme Kuruluşu A.Ş.	Renaissance, Gazi Osman Paşa Bulvarı 16, Konak	financial service	+905392506767	http://www.bpn.com.tr/	38.42562	27.13703
 BPN Ödeme Kuruluşu A.Ş.	Fevzipaşa Bulvarı 136, Konak	financial service	+902324899828	http://www.bpn.com.tr/	38.42234	27.13796
@@ -130,10 +142,11 @@ BPN Ödeme Kuruluşu A.Ş.	337. Sokak, Buca	financial service	+902324523500	http
 BP	Menderes Caddesi 80/88, Buca, İzmir	fueling station	+902324262172	https://www.bp.com/tr_tr/turkey/home.html	38.39057	27.1651
 BP	Yeşillik Cd. No:238, Karabağlar	gas station	+902322652120	https://www.bp.com/tr_tr/turkey/home.html	38.38786	27.13426
 BP	Turgut Özal Caddesi 19A, Bodrum	gas station	+902523822822	https://www.bp.com/tr_tr/turkey/home.html	37.00724	27.26619
+BP	7065. Sokak, Bodrum	gas station	+902523823776		37.00916	27.26044
 BPN Ödeme Kuruluşu A.Ş.	Nero Sokak 7, Kuşadası	financial service	+902566464144	http://www.bpn.com.tr/	37.71432	27.22313
 BP	Cumhuriyet Caddesi 259, Didim	gas station	+902568111035	https://www.bp.com/tr_tr/turkey/home.html	37.38185	27.28669
 BPN Ödeme Kuruluşu A.Ş.	ÇELTİKLİ MAHALLESİ KURTULUŞ CADDESİ NO 4, Kuşadası	financial service	+902565181100	http://www.bpn.com.tr/	37.73328	27.28839
-BP	KARAOVA MAH. SULEYMAN DEMIREL BLV. NO:237/B-2, Aydin, Aydın	fueling station	+902566134949	http://www.bp.com	37.8059	27.28519
+BP	KARAOVA MAH. SULEYMAN DEMIREL BLV. NO:237/B-2, Aydin	fueling station	+902566134949	http://www.bp.com	37.8059	27.28519
 BP	Milas Söke Yolu, Didim	gas station	+905059447702	https://www.bp.com/tr_tr/turkey/home.html	37.48403	27.33959
 BPS Grup Ltd Şti	Yeniköy Mah,Kıbrıs Şehitleri Caddesi, Bodrum	real estate service	+905416634308	http://bpsgrup.com/	37.10781	27.31851
 BP	İnönü Caddesi 99A, Bodrum	gas station	+902523863314	https://www.bp.com/tr_tr/turkey/home.html	37.11113	27.32253
@@ -144,14 +157,15 @@ BPN Ödeme Kuruluşu A.Ş.	Atatürk Bulvarı 4, Kuşadası	financial service	+90
 BPN Ödeme Kuruluşu A.Ş.	Sağlık Caddesi 41, Kuşadası	financial service	+902566125006	http://www.bpn.com.tr/	37.85992	27.25939
 BPN Ödeme Kuruluşu A.Ş.	Adnan Menderes Bulvarı 22, Kuşadası	financial service	+902566148020	http://www.bpn.com.tr/	37.85777	27.26166
 BPN Ödeme Kuruluşu A.Ş.	Fulya Sokak 1, Balçova	financial service	+902322778202	http://www.bpn.com.tr/	38.3828	27.17545
-BP	KEMALPASA CADDESI ALTINDAG NO:113, Izmir, İzmir	fueling station		http://www.bp.com	38.42599	27.19117
+BP	KEMALPASA CADDESI ALTINDAG NO:113, Izmir	fueling station		http://www.bp.com	38.42599	27.19117
 BP	1237. Sokak 44, Buca	gas station	+902324484886	https://www.bp.com/tr_tr/turkey/home.html	38.4001	27.19965
 BP	Eski Kemal Paşa Caddesi 17, Bornova	gas station	+902324721027	https://www.bp.com/tr_tr/turkey/home.html	38.42874	27.21742
-BP	Aydınlar Cd. 6, IZMIR, İzmir	fueling station	+902324361688	https://www.bp.com/tr_tr/turkey/home.html	38.429	27.22988
+BP	Aydınlar Cd. 6, IZMIR	fueling station	+902324361688	https://www.bp.com/tr_tr/turkey/home.html	38.429	27.22988
 BP	139. Sokak 42, Torbalı	gas station	+902322812222	https://www.bp.com/tr_tr/turkey/home.html	38.22999	27.26862
 BPN Ödeme Kuruluşu A.Ş.	Barış Manço Caddesi 24b, Torbalı	financial service	+902328546155	http://www.bpn.com.tr/	38.24022	27.28158
 bp	İzmir Aydın Cd. No:77, Torbalı	gas station	+902328531578	https://www.bp.com/tr_tr/turkey/home.html	38.18534	27.35309
 BP	İzmir Aydın Caddesi 84, Torbalı	fueling station	+902328531640	https://www.bp.com/tr_tr/turkey/home.html	38.1784	27.35497
+Bp Petrolleri Kuşadasi	Selçuk	historic site			37.94395	27.36839
 BP	Atatürk Cd. No:226, Selçuk	gas station	+908002110229	https://www.bp.com/tr_tr/turkey/home.html	37.94102	27.36472
 BPN Ödeme Kuruluşu A.Ş.	Reha Midilli Caddesi 22C, Foça	financial service	+902328127100	http://www.bpn.com.tr/	38.66749	26.75483
 BP	Yakamoz Cd. No:21, Dikili	gas station	+902326783462	https://www.bp.com/tr_tr/turkey/home.html	39.05875	26.88717
@@ -166,12 +180,12 @@ BP	Çanakkale Asfaltı 36, Menemen	gas station	+902328354635	https://www.bp.com/
 BP	Barbaros Cd., Foça	gas station	+902326251415	https://www.bp.com/tr_tr/turkey/home.html	38.73479	26.90556
 Bp	29 Ekim Mahallesi 9. Cadde No:94/1, Menemen	gas station	+902323320340		38.5486	27.03706
 BP	Çanakkale Asfaltı-Ulukent Caddesi, Menemen, İzmir	fueling station	+902328381521	https://www.bp.com/tr_tr/turkey/home.html	38.55914	27.04415
-BP	CANAKKALE KARAYOLU ÜZERI KOYUNDERE BELDESI, Izmir, İzmir	fueling station	+902328461012	http://www.bp.com	38.5767	27.06328
+BP	CANAKKALE KARAYOLU ÜZERI KOYUNDERE BELDESI, Izmir	fueling station	+902328461012	http://www.bp.com	38.5767	27.06328
 BP	Anadolu Caddesi 1319, Atatürk Osb, İzmir	fueling station	+902323861111	http://www.bp.com	38.51338	27.04369
 BPN Ödeme Kuruluşu A.Ş.	Yeni Havaalanı Caddesi 40, Çiğli	financial service	+902324571457	http://www.bpn.com.tr/	38.48192	27.0561
 Bpm Music		arts and entertainment	+902329660503	http://www.bpmmusic.info	38.45703	27.10451
 BPN Ödeme Kuruluşu A.Ş.	Atatürk Bulvarı 18, Ayvalık	financial service	+902663123446	http://www.bpn.com.tr/	39.31862	26.69244
-BPN Ödeme Kuruluşu A.Ş.	Talatpaşa Caddesi 36, Ayvalık	financial service	+905546722063	http://www.bpn.com.tr/	39.31862	26.69243
+Bp	Galifo Mevkii No:4, Ayvalık	gas station	+902663313477	http://www.bp.com	39.33543	26.73758
 BP	İzmir Çanakkale Yolu, Ayvalık, Balıkesir	fueling station	+902663126878	http://www.bp.com	39.28728	26.70653
 BP	Edirne Çanakkale Yolu, Keşan	gas station	+902847311301	https://www.bp.com/tr_tr/turkey.html	40.82549	26.64063
 Bp	Enez Keşan Yolu No:24	gas station	+908002110229	https://www.bp.com/tr_tr/turkey/home.html	40.83763	26.62276
@@ -179,7 +193,7 @@ BP	Edirne Çanakkale Yolu, Keşan	gas station	+902625278562	https://www.bp.com/t
 BP	Akıncı Sokak 1, Keşan	gas station	+902847153361	https://www.bp.com/tr_tr/turkey/home.html	40.87376	26.63744
 BP	Istanbul Yolu Cad. 35, Keşan, Edirne	fueling station	+902847153361	https://www.bp.com/tr_tr/turkey/home.html	40.87526	26.65504
 BP	Edirne Çanakkale Yolu 101, Gelibolu	gas station	+902865671101	https://www.bp.com/tr_tr/turkey/home.html	40.52601	26.7655
-BP	Çanakkale Caddesi 100, Canakkale	fueling station	+902865123271	http://www.bp.com	40.33757	26.6749
+BP	Çanakkale Caddesi 100	fueling station	+902865123271	http://www.bp.com	40.33757	26.6749
 BP	Malkara - Çanakkale Otoyolu Kavakkoy Beldesi Hurriyet Mahallesi 2/1, Gelibolu	gas station	+902124732727	https://map.bp.com/tr-TR/TR/petrol-istasyonu/canakkale/kavakkoy-kuzey/473295091	40.60307	26.90243
 BP	Tekirdağ İpsala Yolu, Malkara	gas station	+902824377251	https://www.bp.com/tr_tr/turkey/home.html	40.86841	27.02357
 BP	Çevre Yolu Sokak 17/1, Çan	gas station	+902864166215	https://www.bp.com/tr_tr/turkey/home.html	40.02874	27.0556
@@ -198,10 +212,10 @@ BPN Ödeme Kuruluşu A.Ş.	5454. Sokak 39D, Bornova	financial service	+905545118
 BP	364/1. Sk. No:6, Bornova	gas station	+908002110229	https://www.bp.com/tr_tr/turkey/home.html	38.44473	27.19984
 Bp Burger&Pizza	Karacaoğlan Mahallesi 6213 Sokak No:29, Bornova, İzmir	fast food restaurant	+905057471975	http://www.bpburger.com	38.44446	27.20625
 BPN Ödeme Kuruluşu A.Ş.	Ankara Asfaltı Caddesi 1, Konak	financial service	+902324617777	http://www.bpn.com.tr/	38.44619	27.17405
-BP	SALHANE ANADOLU CAD.  BAYRAKLI NO:32/10, Izmir, İzmir	fueling station	+902324864894	http://www.bp.com	38.45126	27.17354
+BP	SALHANE ANADOLU CAD.  BAYRAKLI NO:32/10, Izmir	fueling station	+902324864894	http://www.bp.com	38.45126	27.17354
 BP	Anadolu Caddesi 32/10, Bayraklı	gas station	+902324864894	https://www.bp.com/tr_tr/turkey.html	38.45137	27.17159
 BPN Ödeme Kuruluşu A.Ş.	1717. Sokak 58, Karşıyaka	financial service	+902323818210	http://www.bpn.com.tr/	38.45628	27.11841
-BP	SAKARYA CAD NO:67, IZMIR, İzmir	fueling station	+902323480000	http://www.bp.com	38.45672	27.18551
+BP	SAKARYA CAD NO:67, IZMIR	fueling station	+902323480000	http://www.bp.com	38.45672	27.18551
 BPN Ödeme Kuruluşu A.Ş.	Haşim İşcan Caddesi 20A, Bayraklı	financial service	+902323477400	http://www.bpn.com.tr/	38.45797	27.19925
 BP	Ankara Caddesi 10, Bornova, İzmir	fueling station	+902323880918	http://www.bp.com	38.4592	27.21516
 BPN Ödeme Kuruluşu A.Ş.	161. Sokak 8A, Bornova	financial service	+905375081201	http://www.bpn.com.tr/	38.46074	27.21407
@@ -222,13 +236,12 @@ BP	İstanbul Otoyolu Cd. 41-41/A, Bornova, İzmir	fueling station	+902323771202	
 BP	Ankara Asfaltı Cd., Kemalpaşa	gas station	+902328780375	https://www.bp.com/tr_tr/turkey/home.html	38.46259	27.34076
 BP	302. Sok No:294, Yunusemre	gas station	+902362468109	https://www.bp.com/tr_tr/turkey/home.html	38.6501	27.32235
 BP	Manisa Batı Çevre Yolu Bulvarı 20, Yunusemre	gas station	+902362140099	https://www.bp.com/tr_tr/turkey/home.html	38.61975	27.35737
-B Puton	Milta Bodrum Marina	pier			37.03402	27.42438
 BP	Kıbrıs Şehitleri Caddesi 109, Bodrum	gas station	+902522145101	https://www.bp.com/tr_tr/turkey/home.html	37.04146	27.43564
 BP	Bodrum Turgutreis Yolu 77B	gas station	+902523169695	https://www.bp.com/tr_tr/turkey/home.html	37.0426	27.43011
 BP	Kıbrıs Şehitleri Caddesi 109, Bodrum	gas station	+902522145101	https://www.bp.com/tr_tr/turkey/home.html	37.0417	27.42662
 BP	Milas-Bodrum Yolu	gas station	+902523371300	https://www.bp.com/tr_tr/turkey/home.html	37.08438	27.48228
-BP	MILAS-BODRUM KARAYOLU 25.KM. MESELIK KÖYÜ SEFERALANI MEVKII, Mugla, Muğla	fueling station	+902523746463	http://www.bp.com	37.16785	27.59425
-BP	Milas Söke Yolu No:5, 09	gas station	+902484272444	https://www.bp.com/tr_tr/turkey.html	37.73043	27.396
+BP	MILAS-BODRUM KARAYOLU 25.KM. MESELIK KÖYÜ SEFERALANI MEVKII, Mugla	fueling station	+902523746463	http://www.bp.com	37.16785	27.59425
+BP	Milas Söke Yolu No:5	gas station	+902484272444	https://www.bp.com/tr_tr/turkey.html	37.73043	27.396
 BPN Ödeme Kuruluşu A.Ş.	5. Sokak 8, Söke	financial service	+902565441906	http://www.bpn.com.tr/	37.75045	27.41141
 Bp	Sarlak Kume Evleri Sazli No:2	gas station	+902565546906	http://www.bp.com	37.77946	27.45352
 BP	İzmir Söke Yolu, Aydın	fueling station		https://www.bp.com/tr_tr/turkey/home.html	37.79815	27.46948
@@ -236,6 +249,7 @@ BP	19 Mayıs Bulvarı 11D, Milas	gas station	+902525121200	https://www.bp.com/tr
 BP	Bayındır Yolu Caddesi 96	gas station	+902325813086	https://www.bp.com/tr_tr/turkey/home.html	38.20254	27.60793
 BPet Hasköy Petrol	Vali Kazım Dirik Cd., Bayındır	gas station			38.17204	27.49641
 BP	Izmir Aydin Yolu, Torbalı	gas station	+902326168677	https://www.bp.com/tr_tr/turkey/home.html	38.06044	27.43356
+BPN Ödeme Kuruluşu A.Ş.	2104. Sokak 7, Şehzadeler	financial service	+905454504533	http://www.bpn.com.tr/	38.61257	27.42794
 BPN Ödeme Kuruluşu A.Ş.	Dr. Sadık Ahmet Caddesi 54, Şehzadeler	financial service	+902362318626	http://www.bpn.com.tr/	38.61294	27.43186
 BP	Turgutlu Cd. No:187/A, Şehzadeler	gas station	+902362311259	https://www.bp.com/tr_tr/turkey/home.html	38.61255	27.47836
 BP	Kasaba Caddesi 37, Şehzadeler	gas station	+902362565645	https://www.bp.com/tr_tr/turkey/home.html	38.56114	27.55678
@@ -244,7 +258,7 @@ BP	Ankara Asfaltı Cad No:42, Turgutlu	gas station	+902363131119	https://www.bp.
 BPN Ödeme Kuruluşu A.Ş.	Atatürk Bulvarı 173, Turgutlu	financial service	+902363140243	http://www.bpn.com.tr/	38.49865	27.70717
 BPN Ödeme Kuruluşu A.Ş.	Hal Caddesi 48, İncirliova	financial service	+902565856833	http://www.bpn.com.tr/	37.84856	27.72186
 BP	Şht. Ast. Süleyman Çamlıca Bulvarı 25, İncirliova	gas station	+902565851024	https://www.bp.com/tr_tr/turkey/home.html	37.85243	27.72876
-BP	İzmir Blv. No:225, Efeler, 09	gas station	+905424474747	https://www.bp.com/tr_tr/turkey/home.html	37.84614	27.81904
+BP	İzmir Blv. No:225, Efeler	gas station	+905424474747	https://www.bp.com/tr_tr/turkey/home.html	37.84614	27.81904
 BP	İzmir Bulvarı 95, Efeler	gas station	+902562270840	https://www.bp.com/tr_tr/turkey/home.html	37.84141	27.83164
 BPN Ödeme Kuruluşu A.Ş.	Adnan Menderes Bulvarı 23, Efeler	financial service	+902562129595	http://www.bpn.com.tr/	37.84474	27.84449
 BP	Çamlı mah. Taşhan sok. 6/A Marmaris	gas station	+902524191299	https://www.bp.com/tr_tr/turkey/home.html	36.94035	28.28113
@@ -254,11 +268,12 @@ BP	Diğer Sokak 378/5, Menteşe	gas station	+902522121751	https://www.bp.com/tr_
 BPN Ödeme Kuruluşu A.Ş.	Özer Türk Caddesi 19, Menteşe	financial service	+902528990000	http://www.bpn.com.tr/	37.17657	28.42594
 BP	Deniz Yolu Bulvarı 47, Menteşe	gas station	+902522121751	https://www.bp.com/tr_tr/turkey/home.html	37.16945	28.38761
 BPN Ödeme Kuruluşu A.Ş.	İsmet İnönü Caddesi 1, Menteşe	financial service	+902522124670	http://www.bpn.com.tr/	37.21577	28.36498
+BP-Mge Akaryakıt	Menteşe	gas station			37.19767	28.36976
 BP	Zübeyde Hanım Caddesi 4B, Menteşe	gas station	+902522121751	https://www.bp.com/tr_tr/turkey/home.html	37.20791	28.35773
 Bp-Uçarlar Petrol	Yeni Sanayi Sitesi 73, Menteşe	gas station	+902522149076	https://www.bp.com/tr_tr/on-the-road/turkey.html	37.20727	28.33997
 BP	801. Sok, Yatağan	gas station	+908002110229	https://www.bp.com/tr_tr/turkey/home.html	37.35334	28.15554
 BP	İnönü Bulvarı 13, Yatağan	gas station	+902525728106	http://www.bp.com/	37.33935	28.13606
-BP	AKYOL MAH. INONU BULVARI NO:13, Mugla, Muğla	fueling station	+902525728106	http://www.bp.com	37.33589	28.12353
+BP	AKYOL MAH. INONU BULVARI NO:13, Mugla	fueling station	+902525728106	http://www.bp.com	37.33589	28.12353
 BP	Aydın - Denizli Karayolu, Efeler	fueling station		http://www.bp.com	37.8471	27.91758
 BP	Aydın Muğla Yolu, Çine	gas station	+902567222173	https://www.bp.com/tr_tr/turkey/home.html	37.67494	28.01439
 BP	Ali Marim Bulvarı 23/1, Merkezefendi	gas station	+902584216363	https://www.bp.com/tr_tr/turkey/home.html	37.80185	29.0214
@@ -270,13 +285,14 @@ BP	Atatürk Blv 115, Köyceğiz, Muğla	fueling station	+902522624029	http://www
 BPN Ödeme Kuruluşu A.Ş.	Atatürk Bulvarı 18, Köyceğiz	financial service	+902522623738	http://www.bpn.com.tr/	36.96163	28.68871
 BP	Muğla Fethiye Yolu, Köyceğiz	travel and transportation	+905326457168	https://www.bp.com/tr_tr/turkey/home.html	36.97291	28.69671
 BPN Ödeme Kuruluşu A.Ş.	Doğu Gazi Bulvarı 55, Efeler	financial service	+905339162709	http://www.bpn.com.tr/	37.84983	27.84694
-BP	Denizli Salavatli Bulvari 1A Salavatli Mahallesi, Aydin, Aydın	gas station	+905367349947	https://map.bp.com/tr-TR/TR/petrol-istasyonu/aydin/salavatli/398658662	37.86127	28.10709
+BP	Denizli Salavatli Bulvari 1A Salavatli Mahallesi, Aydin	gas station	+905367349947	https://map.bp.com/tr-TR/TR/petrol-istasyonu/aydin/salavatli/398658662	37.86127	28.10709
 BP	Karayolu Kenarı Küme Evler 2, Sultanhisar	gas station	+902563564115		37.88455	28.21817
 BP	Denizli Bulvarı 36I, Sultanhisar	gas station	+902563512006	https://www.bp.com/tr_tr/turkey/home.html	37.88361	28.1491
 BP	KURTULUS MAH. ATATURK CADDESI NO:41, Sultanhisar, Aydın	fueling station	+902563512006	http://www.bp.com	37.88616	28.15589
 Bpet Guven Nakliyat	Denizli Aydın Yolu, Nazilli	gas station	+902563121114		37.91401	28.37053
 BP	Denizli Cd. 148, Nazilli	gas station	+902563138886	https://www.bp.com/tr_tr/turkey/home.html	37.91151	28.34067
 BP	D310, Kiraz	gas station	+902325723727	https://www.bp.com/tr_tr/turkey/home.html	38.2315	28.21584
+Bp Akaryakit Ödemiş	Ödemiş	gas station			38.22215	27.97768
 BP	Ordu Caddesi 95, Ödemiş	gas station	+902325451364	https://www.bp.com/tr_tr/turkey/home.html	38.22766	27.98153
 BP	İzmir Ödemiş Yolu	gas station	+902325484023	https://www.bp.com/tr_tr/turkey/home.html	38.21736	27.91904
 BP	Mersindere Köyü İç Yolu, Salihli	gas station	+902367491300	https://www.bp.com/tr_tr/turkey/home.html	38.50703	27.9913
@@ -302,6 +318,7 @@ BPM Wear	190. Sk. :21 / A, Akhisar	fashion and apparel store	+905436072720	http:
 BP	Şehit Polis Cemal Ilgaz Caddesi 147, Akhisar/Manisa	fueling station	+902364142242	http://www.bp.com	38.89655	27.83767
 BP	1. Sokak 39, Kırkağaç	gas station	+902365971051	https://www.bp.com/tr_tr/turkey/home.html	39.12959	27.84037
 bp	Balıkesir Edremit Yolu, Mahallesi No:14 D:230, İvrindi	gas station	+902664667777	https://www.bp.com/tr_tr/turkey/home.html	39.63773	27.6735
+Bp Lpg Dolum TesİSİ	Karassi	gas station			39.64007	27.76676
 BP	Yeni İzmir Yolu, Altıeylül	gas station	+902662218251	https://www.bp.com/tr_tr/turkey/home.html	39.62066	27.88772
 BP	Adnan Menderes Mah.Edremit Yolu Üzeri, Karesi	gas station	+902662246810	http://petrol.cakinberk.com/	39.65725	27.84777
 BPN Ödeme Kuruluşu A.Ş.	Örücüler Caddesi 5B, Karesi	financial service	+902662394173	http://www.bpn.com.tr/	39.64866	27.88121
@@ -310,22 +327,24 @@ BP	Güven Emlak Bahçelievler, Atatürk Caddesi 19, Altıeylül	gas station	+902
 BP	İstanbul İzmir Otoyolu Ibirler Mahallesi 46999 Caddesi No:29, Karesi, Balıkesir	gas station	+905353490685	https://map.bp.com/tr-TR/TR/petrol-istasyonu/balikesir/ibirler-bati/546349760	39.75772	27.95896
 BP	Bursa Çanakkale Yolu, Bandırma, Balıkesir	fueling station	+902667338992	https://www.bp.com/tr_tr/turkey/home.html	40.28407	28.04698
 BP	E90, Bandırma, Balıkesir	fueling station	+902667381300	http://www.bp.com	40.34019	27.9441
+BPN Ödeme Kuruluşu A.Ş.	Kaşif Acar Caddesi 56, Bandırma	financial service	+902667150191	http://www.bpn.com.tr/	40.35176	27.97937
 BPN Ödeme Kuruluşu A.Ş.	İsmet İnönü Caddesi 35, Bandırma	financial service	+902667142305	http://www.bpn.com.tr/	40.35316	27.97
 BPN Ödeme Kuruluşu A.Ş.	Kurtuluş Caddesi 110, Bandırma	financial service	+905070929768	http://www.bpn.com.tr/	40.35384	27.97727
 BP	Bursa Cd., Karacabey	gas station	+902246761091	https://www.bp.com/tr_tr/turkey/home.html	40.20256	28.35268
 BP	Bursa Balıkesir Yolu, Susurluk	gas station	+902668621224	https://www.bp.com/tr_tr/turkey/home.html	39.98798	28.20045
-BP	YENI MAH.BANDIRMA CAD. NO:144/A, Balikesir, Balıkesir	fueling station	+902668754954	http://www.bp.com	39.93043	28.15796
+BP	YENI MAH.BANDIRMA CAD. NO:144/A, Balikesir	fueling station	+902668754954	http://www.bp.com	39.93043	28.15796
+Bpark	Susurluk	community and government			39.84561	28.14576
 BP	Bursa Cd., Nilüfer	gas station	+902244932800	https://www.bp.com/tr_tr/turkey/home.html	40.17556	28.84683
 BP	Bursa Orhaneli Yolu 231/1	fueling station	+902248292134	https://www.bp.com/tr_tr/turkey/home.html	40.03992	28.89722
 BP	Bursa Balıkesir Yolu, Nilüfer	gas station	+902244825180	https://www.bp.com/tr_tr/turkey/home.html	40.18015	28.91502
 BP	İzmir Yolu Caddesi 411 5.Km, K.Sanayi Koçman Cad, Nilüfer	gas station	+905324636554	https://www.bp.com/tr_tr/turkey/home.html	40.21173	28.94465
-B Planı Tasarım ve Tanıtım Hiz. Limited Şti.	Barış Defne Sokak No:16, Nilüfer, Bursa	professional service	+905324880578	http://ajansbplani.com/	40.21379	28.96636
 BP Izgi Petrol	Mihraplı Cd. NO:20, Nilüfer, Bursa	gas station	+902244530282	http://izgimotors.sahibinden.com/	40.20589	28.99619
 BP	İzmir Yolu Caddesi 70, Nilüfer	gas station	+902242491190	https://www.bp.com/tr_tr/turkey/home.html	40.21297	29.00069
 BP	1. Hürriyet Caddesi 2, Osmangazi	gas station	+902242465500	https://www.bp.com/tr_tr/turkey/home.html	40.2171	29.01243
 BPN Ödeme Kuruluşu A.Ş.	Hamam Caddesi 8C, Osmangazi	financial service	+902242348824	http://www.bpn.com.tr/	40.20183	29.02194
 BPN Ödeme Kuruluşu A.Ş.	Çekirge Caddesi 97, Osmangazi	financial service	+905315967064	http://www.bpn.com.tr/	40.19887	29.03548
 BP	MUDANYA CAD. MERINOS KAVSAGI NO:6, Bursa	fueling station	+902242342222	http://www.bp.com	40.19889	29.0467
+BPN Ödeme Kuruluşu A.Ş.	Bursalı Tahir Caddesi 91A, Osmangazi	financial service	+905362949482	http://www.bpn.com.tr/	40.19152	29.05088
 BP	Cumhuriyet Cd. No:2, Simav	gas station	+902745121323	http://www.bp.com	39.09301	28.96292
 Bp Kahvehanesi İhsan Otomotiv	Simav	event or party service			39.09287	28.96263
 BPN Ödeme Kuruluşu A.Ş.	Atatürk Caddesi 56B, Nilüfer	financial service	+902244836333	http://www.bpn.com.tr/	40.22969	28.84181
@@ -338,11 +357,10 @@ BPN Ödeme Kuruluşu A.Ş.	Tuna Caddesi 108, Nilüfer	financial service	+9022425
 BP	ESENTEPE MAH. MUDANYA CAD. NO:155, BURSA	fueling station	+902242467610	http://www.bp.com	40.22792	28.98803
 BP	Sanayi Caddesi 146, BURSA	fueling station	+902242491190	http://www.bp.com	40.22553	28.99196
 BP	Gündoğdu 30, Osmangazi, Bursa	fueling station		https://www.bp.com/tr_tr/turkey/home.html	40.32996	29.02051
-BP	Karaevli Mah. İstanbul Bulvarı No:189, TEKIRDAG, Tekirdağ	fueling station	+902826248155	https://www.bp.com/tr_tr/turkey/home.html	41.00178	27.66409
+BP	Karaevli Mah. İstanbul Bulvarı No:189, TEKIRDAG	fueling station	+902826248155	https://www.bp.com/tr_tr/turkey/home.html	41.00178	27.66409
 BPN Ödeme Kuruluşu A.Ş.	Mustafa Kemal Bulvarı 4, Büyükçekmece	financial service	+902128634747	http://www.bpn.com.tr/	41.0029	28.54279
 BPN Ödeme Kuruluşu A.Ş.	White Corner, Atatürk Bulvarı 38, Beylikdüzü	financial service	+905413835858	http://www.bpn.com.tr/	41.00015	28.64509
 BP	Yan Yol 301A, Avcılar	gas station	+902124222995	https://www.bp.com/tr_tr/turkey/home.html	40.9953	28.70471
-B PLAN Mühendislik	Çınar Sokak 2, Avcılar	building or construction service	+902126949944		40.9931	28.71033
 BP	Işıklar Servis Yolu Cad No:11, Marmaraereğlisi	gas station	+908002110229	https://www.bp.com/tr_tr/turkey/home.html	40.97722	27.95255
 BPN Ödeme Kuruluşu A.Ş.	Tıpatan Sokak 3, Avcılar	financial service	+905067031856	http://www.bpn.com.tr/	40.98115	28.71673
 BPN Ödeme Kuruluşu A.Ş.	Fatih Sokak 20, Avcılar	financial service	+905331431383	http://www.bpn.com.tr/	40.9802	28.72152
@@ -362,14 +380,16 @@ BPN Ödeme Kuruluşu A.Ş.	Nazım Hikmet Bulvarı 72C, Esenyurt	financial servic
 BP	E-5 Yanyolu, Esenyurt	gas station	+902128523985	https://www.bp.com/tr_tr/turkey/home.html	41.01679	28.63929
 BP	D100 Cumhuriyet Mahallesi Karayolu Caddesi, Büyükçekmece, İstanbul	gas station	+905321644255	https://map.bp.com/tr-TR/TR/petrol-istasyonu/istanbul/beykent/573452038	41.01844	28.63263
 BPN Ödeme Kuruluşu A.Ş.	Nazım Hikmet Bulvarı 72C, Esenyurt	financial service	+905332907697	http://www.bpn.com.tr/	41.01888	28.64891
-BP	MIMARSINAN MAH. D100 KARAYOLU ÜZERI, Istanbul, İstanbul	fueling station	+902128630224	http://www.bp.com	41.0178	28.5574
+BP	MIMARSINAN MAH. D100 KARAYOLU ÜZERI, Istanbul	fueling station	+902128630224	http://www.bp.com	41.0178	28.5574
 BPN Ödeme Kuruluşu A.Ş.	Yavuz Sultan Selim Bulvarı 1C, Beylikdüzü	financial service	+902128721561	http://www.bpn.com.tr/	41.01631	28.62682
 BP	Doğan Araslı Blv., Esenyurt	gas station	+902127093004	https://www.bp.com/tr_tr/turkey/home.html	41.01343	28.69542
-BP	KÖY YOLU MEVKII ESENYURT BELDESI, Istanbul, İstanbul	fueling station	+902124232680	http://www.bp.com	41.01169	28.69821
+BPN Ödeme Kuruluşu A.Ş.	GÜZELYURT MH 7 CD DELTA PLAZA A 2, Beylikdüzü	financial service	+902128532330	http://www.bpn.com.tr/	41.01156	28.65588
+BP	KÖY YOLU MEVKII ESENYURT BELDESI, Istanbul	fueling station	+902124232680	http://www.bp.com	41.01169	28.69821
 BP	Sinan Sokak 4, Büyükçekmece	gas station	+902128831022	https://www.bp.com/tr_tr/turkey.html	41.01014	28.53347
 BPA Language School-Dil Okulu	Kolektifhouse Maslak, Beylikdüzü	specialty school	+902128715386	http://britishplusacademy.com/	41.00657	28.65341
 BPN Ödeme Kuruluşu A.Ş.	Orkide Caddesi 45A, Esenyurt	financial service	+905077074180	http://www.bpn.com.tr/	41.00657	28.69348
 BPN Ödeme Kuruluşu A.Ş.	Gayretli Sokak 6A, Avcılar	financial service	+905356861465	http://www.bpn.com.tr/	40.98084	28.73324
+BPN Ödeme Kuruluşu A.Ş.	Mevlana Caddesi 28C, Küçükçekmece	financial service	+905321394760	http://www.bpn.com.tr/	40.98828	28.78242
 BP	Yeşilova Yan Yolu 32, Küçükçekmece	gas station	+902125798243	https://www.bp.com/tr_tr/turkey/home.html	40.98855	28.79094
 BPN Ödeme Kuruluşu A.Ş.	Dumlupınar Caddesi 52, Bahçelievler	financial service	+905068547440	http://www.bpn.com.tr/	40.99317	28.8344
 BP	KARTALTEPE COBANCESME E5 UEZERI YANYOL NO 2, Kadikoey, İstanbul	fueling station	+902124658239	http://www.bp.com	40.99247	28.82718
@@ -378,6 +398,7 @@ BP-City Turizm Ticaret	İstanbul Şehitleri Cd. No:71/1, Bahçelievler	gas stati
 BPN Ödeme Kuruluşu A.Ş.	Ferit Selimpaşa Caddesi 17A, Bahçelievler	financial service	+902124413308	http://www.bpn.com.tr/	41.00241	28.85981
 BPN Ödeme Kuruluşu A.Ş.	Mareşal Fevzi Çakmak Caddesi 21B, Bahçelievler	financial service	+905327877055	http://www.bpn.com.tr/	40.99434	28.8451
 BPN Ödeme Kuruluşu A.Ş.	Meriç Sokak 11, Bahçelievler	financial service	+905064515202	http://www.bpn.com.tr/	40.99208	28.84502
+BPN Ödeme Kuruluşu A.Ş.	Havaalanı Caddesi 5, Bakırköy	financial service	+905337705932	http://www.bpn.com.tr/	40.98036	28.81737
 BPN Ödeme Kuruluşu A.Ş.	Bakırcın Sokak 4A, Küçükçekmece	financial service	+905355402585	http://www.bpn.com.tr/	41.01125	28.7745
 BPN Ödeme Kuruluşu A.Ş.	1. Fevzi Çakmak Caddesi 24A, Küçükçekmece	financial service	+902124240911	http://www.bpn.com.tr/	41.01391	28.78742
 BP	Mahmutbey Caddesi 34A, Küçükçekmece	gas station	+902126935985	https://www.bp.com/tr_tr/turkey/home.html	41.03663	28.79715
@@ -399,19 +420,22 @@ BP	Mahmutbey Caddesi 262, Bahçelievler	gas station	+902125504646	https://www.bp
 BP	Mehmet Akif Bulvarı 42, Bağcılar	gas station	+902126340470	https://www.bp.com/tr_tr/turkey/home.html	41.02742	28.84757
 BP	Atatürk Caddesi 64, Bağcılar	gas station	+902126510206	https://www.bp.com/tr_tr/turkey/home.html	41.02452	28.82837
 BP	Mimar Sinan Cd No:43, Bağcılar	gas station	+908002110229	https://www.bp.com/tr_tr/turkey/home.html	41.02623	28.81396
-BP	YENIBOSNA MERKEZ MAH. GÜNESLI CAD. NO:21, Istanbul, İstanbul	fueling station	+902124518059	http://www.bp.com	41.01547	28.82426
-BP	Atatürk Caddesi 5, ISTANBUL, İstanbul	fueling station	+902125504833	https://www.bp.com/tr_tr/turkey/home.html	41.01389	28.82594
-BP	BASIN EKSPRES YOLU CEMAL ULUSOY CAD. NO:21, Istanbul, İstanbul	fueling station	+902126931818	http://www.bp.com	41.01574	28.81216
+BP	YENIBOSNA MERKEZ MAH. GÜNESLI CAD. NO:21, Istanbul	fueling station	+902124518059	http://www.bp.com	41.01547	28.82426
+BP	Atatürk Caddesi 5, ISTANBUL	fueling station	+902125504833	https://www.bp.com/tr_tr/turkey/home.html	41.01389	28.82594
+BP	BASIN EKSPRES YOLU CEMAL ULUSOY CAD. NO:21, Istanbul	fueling station	+902126931818	http://www.bp.com	41.01574	28.81216
+BPF MODA	Reyhan 1. Sokak 3, Bahçelievler	fashion and apparel store	+908502424273	http://www.bpf.com.tr/	41.00879	28.8287
 BP	Mahmutbey Cd. No:214, Bahçelievler	gas station	+902123421073	https://www.bp.com/tr_tr/turkey/home.html	41.01424	28.84217
 BPN Ödeme Kuruluşu A.Ş.	SOĞANLI MAH M.K.PAŞA CAD NO 182C, Bahçelievler	financial service	+902125044376	http://www.bpn.com.tr/	41.01403	28.85732
 BP	YENI MEZBAHA KARSISI, Hayrabolu, Tekirdağ	fueling station	+902823153969	http://www.bp.com	41.23507	27.12752
 BP	Kavaklı Köyü İç Yolu, Meriç	gas station	+902844151174	https://www.bp.com/tr_tr/turkey/home.html	41.23083	26.51803
 BP	İstanbul Caddesi 4, Babaeski, Kırklareli	fueling station	+902885128345	https://www.bp.com/tr_tr/turkey/home.html	41.42752	27.10258
 BP	Avrupa Otoyolu Km.124.920 Cerkezkoy Karamehmet B Tipi Oht'leri (Kuzey) Kuzey, Tekirdağ	b2b transportation and storage service	+902826599440	https://map.bp.com/tr-TR/TR/petrol-istasyonu/tekirdag/cerkezkoykuzey/17561	41.28709	27.78661
-BP	Avrupa Otoyolu KM.124 920 Cerkezkoy Karamehmet B Tipi Oht'leri (Guney), Tekirdag, Tekirdağ	b2b transportation and storage service	+902826599441	https://map.bp.com/tr-TR/TR/petrol-istasyonu/tekirdag/cerkezkoyguney/15185	41.29139	27.77925
+BP	Avrupa Otoyolu KM.124 920 Cerkezkoy Karamehmet B Tipi Oht'leri (Guney), Tekirdag	b2b transportation and storage service	+902826599441	https://map.bp.com/tr-TR/TR/petrol-istasyonu/tekirdag/cerkezkoyguney/15185	41.29139	27.77925
 BP	İstanbul Caddesi 201, Lüleburgaz	gas station	+902884120306	https://www.bp.com/tr_tr/turkey/home.html	41.39838	27.3772
 BPN Ödeme Kuruluşu A.Ş.	Acı Çeşme Sokak 21, Lüleburgaz	financial service	+905454285781	http://www.bpn.com.tr/	41.40581	27.35151
+Bp Clup Cafe Bar	Kapaklı	bar			41.32092	27.98418
 BP	Tem Bulvarý, Kapaklı, Tekirdağ	fueling station	+902827262424	http://www.bp.com	41.31668	27.98648
+Bp Benzinlik	100 Yıl, Çerkezköy	public transit facility or service			41.29545	27.99869
 BP	Velimeşe Çerkezköy Yolu	gas station	+902827477060	https://www.bp.com/tr_tr/turkey/home.html	41.2644	27.94364
 bp	Çerkezköy-İstanbul Bağlantı Yolu	gas station	+905494393902	https://www.bp.com/tr_tr/turkey/home.html	41.25963	28.03626
 BP	KAZIMIYE MAHALLESI OMURTAK CADDESI NO:171, Çorlu, Tekirdağ	fueling station	+902826518872	http://www.bp.com	41.15579	27.81606
@@ -443,16 +467,15 @@ BPN Ödeme Kuruluşu A.Ş.	1655. Sokak 2, Esenyurt	financial service	+9021280920
 BP	Hadımköy Yolu Caddesi 2, Büyükçekmece	gas station	+902128866914	https://www.bp.com/tr_tr/turkey.html	41.06774	28.62035
 BP	Atatürk Blv. No:43, Esenyurt	gas station	+908002110229	https://www.bp.com/tr_tr/turkey/home.html	41.06872	28.6609
 BP	1584. Sokak 11, Esenyurt	gas station	+902126050637	https://www.bp.com/tr_tr/turkey/home.html	41.06729	28.64951
-BP	MAHMUTBEY MAH. INÖNÜ CAD. NO:15, Istanbul, İstanbul	fueling station	+902124453201	http://www.bp.com	41.06014	28.83188
+BP	MAHMUTBEY MAH. INÖNÜ CAD. NO:15, Istanbul	fueling station	+902124453201	http://www.bp.com	41.06014	28.83188
 BPN Ödeme Kuruluşu A.Ş.	MEHMET AKİF MAH ŞAİR AHMET SOK, Küçükçekmece	financial service	+905452718608	http://www.bpn.com.tr/	41.05747	28.80498
 BPN Ödeme Kuruluşu A.Ş.	Barbaros Caddesi 15B, Bağcılar	financial service	+905555336060	http://www.bpn.com.tr/	41.05694	28.85496
 BPN Ödeme Kuruluşu A.Ş.	Maslak Caddesi 91B, Bağcılar	financial service	+902124459393	http://www.bpn.com.tr/	41.05601	28.84408
-BP	HAVAALANI MAH. KÖYIÇI CAD. NO:120, Istanbul, İstanbul	fueling station	+902126286230	http://www.bp.com	41.05477	28.86345
+BP	HAVAALANI MAH. KÖYIÇI CAD. NO:120, Istanbul	fueling station	+902126286230	http://www.bp.com	41.05477	28.86345
 Bp	İnönü Cd. No:21, Bağcılar	gas station	+902124290205	https://www.bp.com/tr_tr/turkey/home.html	41.05673	28.83065
 BPN Ödeme Kuruluşu A.Ş.	İkitelli Caddesi 191D, Küçükçekmece	financial service	+902126965022	http://www.bpn.com.tr/	41.05527	28.79218
 Bp -Elit Petrolcülük	Gaffar Okkan Caddesi 53, Avcılar	gas station	+902126485400	https://www.bp.com/tr_tr/turkey/home.html	41.05692	28.7279
 BP	Osmangazi Cd. No:116, Esenler	gas station	+902124290205	https://www.bp.com/tr_tr/turkey.html	41.05019	28.8592
-BP	Osman Gazi Caddesi 116, Esenler	gas station	+902124290205	https://www.bp.com/tr_tr/turkey.html	41.05021	28.85924
 BPN Ödeme Kuruluşu A.Ş.	Velioğlu Caddesi 6, Bağcılar	financial service	+902126308186	http://www.bpn.com.tr/	41.05003	28.84292
 BP	General Ali İhsan Türkkan Caddesi 37, Silivri	gas station	+902127271006	http://www.bp.com	41.07468	28.26255
 BP	Atatürk Cd. 15, ISTANBUL	fueling station	+902127871564	http://www.bp.com	41.13522	28.46564
@@ -463,7 +486,7 @@ BP	Cengiz Topel Cd., Arnavutköy	gas station	+902126826030	https://www.bp.com/tr
 BPN Ödeme Kuruluşu A.Ş.	Ayasofya Caddesi 41A, Arnavutköy	financial service	+905413893139	http://www.bpn.com.tr/	41.15642	28.6194
 BP	Hadımköy-İstanbul Cd. 158	fueling station	+902127982455	http://www.bp.com	41.12351	28.62487
 BP	1584. Sokak 11, Esenyurt	gas station	+902126050637	https://www.bp.com/tr_tr/turkey/home.html	41.07365	28.64599
-BP	KAGITHANE SÜNNET KÖPRÜSÜ HALIÇ SANAYICILERI T.I.Y.K., Istanbul, İstanbul	fueling station	+902124856033	http://www.bp.com	41.09526	28.79014
+BP	KAGITHANE SÜNNET KÖPRÜSÜ HALIÇ SANAYICILERI T.I.Y.K., Istanbul	fueling station	+902124856033	http://www.bp.com	41.09526	28.79014
 BPN Ödeme Kuruluşu A.Ş.	1. Cebeci Caddesi 40, Sultangazi	financial service	+902124769911	http://www.bpn.com.tr/	41.10848	28.86538
 BPN Ödeme Kuruluşu A.Ş.	Yakut Sokak 7, Bakırköy	financial service	+905522303218	http://www.bpn.com.tr/	40.97909	28.87359
 BPN Ödeme Kuruluşu A.Ş.	Fahri Korutürk Caddesi 4, Bakırköy	financial service	+905315950050	http://www.bpn.com.tr/	40.97869	28.8798
@@ -476,7 +499,9 @@ BP	Kasım Sokak 2, Güngören	gas station	+902125040018	https://www.bp.com/tr_tr
 BPN Ödeme Kuruluşu A.Ş.	Alaybey Sokak 4, Güngören	financial service	+902125075034	http://www.bpn.com.tr/	41.00968	28.88608
 BP	D-100 Yanyolu 62, Güngören	gas station	+902125560696	https://www.bp.com/tr_tr/turkey/home.html	41.00473	28.89232
 BPN Ödeme Kuruluşu A.Ş.	75/2. Sokak 117, Zeytinburnu	financial service	+905364494747	http://www.bpn.com.tr/	40.99974	28.90145
+BPN Ödeme Kuruluşu A.Ş.	Ahmet Yesevi Sokak 4, Zeytinburnu	financial service	+902125105355	http://www.bpn.com.tr/	40.99466	28.90062
 BP	Prof. Dr. Turan Güneş Caddesi 67A, Zeytinburnu	gas station	+902124150248	https://www.bp.com/tr_tr/turkey/home.html	40.99507	28.895
+BPN Ödeme Kuruluşu A.Ş.	54/1. Sokak 23, Zeytinburnu	financial service	+905365971885	http://www.bpn.com.tr/	40.99228	28.90215
 BPN Ödeme Kuruluşu A.Ş.	53/1. Sokak 13A, Zeytinburnu	financial service	+902125466792	http://www.bpn.com.tr/	40.99347	28.90125
 BPN Ödeme Kuruluşu A.Ş.	Prof. Dr. Muammer Aksoy Caddesi 93A, Zeytinburnu	financial service	+902126648799	http://www.bpn.com.tr/	40.9945	28.90381
 BPN Ödeme Kuruluşu A.Ş.	YENİDOĞAN MAH 58SOK NO85C, Zeytinburnu	financial service	+902125462911	http://www.bpn.com.tr/	40.99244	28.90919
@@ -484,32 +509,41 @@ BPN Ödeme Kuruluşu A.Ş.	Org. Abdurrahman Nafiz Gürman Caddesi 104A, Fatih	fi
 BPN Ödeme Kuruluşu A.Ş.	Tayyareci Rıdvan Sokak 11, Fatih	financial service	+902125850352	http://www.bpn.com.tr/	40.99696	28.92822
 BP	Kızılelma Caddesi 77, Fatih	gas station	+902126332542	https://www.bp.com/tr_tr/turkey/home.html	41.00707	28.93674
 BPN Ödeme Kuruluşu A.Ş.	Turgut Özal Millet Caddesi 49, Fatih	financial service	+902129312344	http://www.bpn.com.tr/	41.01015	28.94285
+BPN Ödeme Kuruluşu A.Ş.	Dr. Adnan Adıvar Caddesi 1, Fatih	financial service	+902125869500	http://www.bpn.com.tr/	41.00829	28.94546
+BPN Ödeme Kuruluşu A.Ş.	Reyhani Çıkmazı Sokak 2, Fatih	financial service	+902125110091	http://www.bpn.com.tr/	41.01047	28.95719
+BPN Ödeme Kuruluşu A.Ş.	Koca Ragıp Paşa Caddesi 6, Fatih	financial service	+902126242041	http://www.bpn.com.tr/	41.00924	28.95921
+BPN Ödeme Kuruluşu A.Ş.	Nişanca Fırını Sokak 4B, Fatih	financial service	+902126386300	http://www.bpn.com.tr/	41.00572	28.96065
 BP	Genç Osman Caddesi 1, Fatih	gas station	+902125826944	https://www.bp.com/tr_tr/turkey/home.html	40.99126	28.91962
 bp	Genç Osman Cd. No:1, Zeytinburnu	gas station	+902125826944	https://www.bp.com/tr_tr/turkey/home.html	40.99127	28.91951
 BPN Ödeme Kuruluşu A.Ş.	Polat Sokak 1A, Güngören	financial service	+902125057000	http://www.bpn.com.tr/	41.01566	28.87559
 BPN Ödeme Kuruluşu A.Ş.	Gümüşsuyu Davutpaşa Caddesi 72, Zeytinburnu	financial service	+902125827497	http://www.bpn.com.tr/	41.01223	28.90993
 Bp Kıral Petrol	Zeytinburnu, Yılanlı Ayazma Sok, 3, Maltepe	gas station	+902125011100		41.01527	28.90814
+BPN Ödeme Kuruluşu A.Ş.	Atatürk Caddesi 80A, Güngören	financial service	+902125571292	http://www.bpn.com.tr/	41.02087	28.88036
 BPN Ödeme Kuruluşu A.Ş.	İnönü Caddesi 12, Esenler	financial service	+905372820003	http://www.bpn.com.tr/	41.03819	28.88109
-B Paşa Abdi İpekçi Cd.	Yenidoğan Mh Abdi İpekçi Cd No:20/A Bayrampaşa/İSTANBUL	atm			41.03659	28.91217
-B.PASA CARSI SUBE 3	ORTA MAH. OKUTAN SOK. NO:19/1A BAYRAMPAŞA/İSTANBUL	atm			41.03404	28.91426
 BP	Büyük Karaman Caddesi 2, Fatih	gas station	+902125213262	https://www.bp.com/tr_tr/turkey/home.html	41.01772	28.95088
 BPN Ödeme Kuruluşu A.Ş.	Sarıgüzel Caddesi 89B, Fatih	financial service	+902126218683	http://www.bpn.com.tr/	41.01965	28.94521
 BPN Ödeme Kuruluşu A.Ş.	Akşemsettin Caddesi 40B, Fatih	financial service	+905531155708	http://www.bpn.com.tr/	41.02005	28.94098
 BPN Ödeme Kuruluşu A.Ş.	Turgut Özal Millet Caddesi 133, Fatih	financial service	+902125879278	http://www.bpn.com.tr/	41.0153	28.9328
 BPN Ödeme Kuruluşu A.Ş.	Aksaray Pub, Simitçi Şakir Sokak 22/A, Fatih	financial service	+902125470000	http://www.bpn.com.tr/	41.01109	28.95058
+BPN Ödeme Kuruluşu A.Ş.	Şehit Pilot Mahmut Nedim Sokak 7, Fatih	financial service	+902125234753	http://www.bpn.com.tr/	41.01171	28.94691
+BPN Ödeme Kuruluşu A.Ş.	Tomrukçu Sokak 31A, Fatih	financial service	+902125335405	http://www.bpn.com.tr/	41.01323	28.94411
+BPN Ödeme Kuruluşu A.Ş.	Molla Gürani Caddesi 4, Fatih	financial service	+902125328010	http://www.bpn.com.tr/	41.01455	28.94282
 BP	Sofular Cd, Sofular Sok No:177, Fatih	gas station	+902125216873	https://www.bp.com/tr_tr/turkey/home.html	41.01648	28.9492
 BPN Ödeme Kuruluşu A.Ş.	Sırımcılar Sokak 8, Fatih	financial service	+905051489565	http://www.bpn.com.tr/	41.01638	28.95199
 BPN Ödeme Kuruluşu A.Ş.	Atatürk Bulvarı 36, Fatih	financial service	+902125285881	http://www.bpn.com.tr/	41.01195	28.95361
 BPN Ödeme Kuruluşu A.Ş.	Çifte Gelinler Caddesi 23, Fatih	financial service	+902125183850	http://www.bpn.com.tr/	41.00516	28.96402
 BPN Ödeme Kuruluşu A.Ş.	Kurban Sokak 19, Fatih	financial service	+905323636553	http://www.bpn.com.tr/	41.00576	28.96486
+BPN Ödeme Kuruluşu A.Ş.	Ali Gülaçtı İş Merkezi, Koca Ragıp Paşa Caddesi 8, Fatih	financial service	+902126242041	http://www.bpn.com.tr/	41.00929	28.96387
 BPN Ödeme Kuruluşu A.Ş.	Tığcılar Sokak 18, Fatih	financial service	+902124721515	http://www.bpn.com.tr/	41.01235	28.96804
-BPN Ödeme Kuruluşu A.Ş.	Vatan Caddesi 77B, Kağıthane	financial service	+5348835660	http://www.bpn.com.tr/	41.01235	28.96804
+BPN Ödeme Kuruluşu A.Ş.	Mercan Caddesi 18, Fatih	financial service	+902124721515	http://www.bpn.com.tr/	41.01161	28.96894
 BPN Ödeme Kuruluşu A.Ş.	Eser İş Hanı, Nuru Osmaniye Caddesi 17, Fatih	financial service	+905300745690	http://www.bpn.com.tr/	41.00853	28.96886
-BP	E5, Istanbul, İstanbul	fueling station	+902163265137	http://www.bp.com	41.00424	29.0297
-BP	Fahrettin Kerim Gökay Caddesi 85, ISTANBUL, İstanbul	fueling station	+902163482076	http://www.bp.com	40.98944	29.042
+BPN Ödeme Kuruluşu A.Ş.	Hoca Piri Cami, Yeniçeriler Caddesi 66, Fatih	financial service	+902125171111	http://www.bpn.com.tr/	41.00891	28.96754
+BP	E5, Istanbul	fueling station	+902163265137	http://www.bp.com	41.00424	29.0297
+BP	Fahrettin Kerim Gökay Caddesi 85, ISTANBUL	fueling station	+902163482076	http://www.bp.com	40.98944	29.042
 BPN Ödeme Kuruluşu A.Ş.	Söğütlüçeşme Caddesi 9, Kadıköy	financial service	+902164140095	http://www.bpn.com.tr/	40.99125	29.02548
 BPN Ödeme Kuruluşu A.Ş.	Bestekar Dilhayat Sokak 3, Kadıköy	financial service	+905522417941	http://www.bpn.com.tr/	40.99034	29.02836
 BP	Fener Kalamış Cd. No:1, Kadıköy	gas station	+902163300609	https://www.bp.com/tr_tr/turkey/home.html	40.9807	29.04178
+BPN Ödeme Kuruluşu A.Ş.	Siyavuşpaşa Sokak 12, Fatih	financial service	+905070335104	http://www.bpn.com.tr/	41.01593	28.96617
 BPN Ödeme Kuruluşu A.Ş.	Altın Han, Hamidiye Caddesi 3, Fatih	financial service	+902125194668	http://www.bpn.com.tr/	41.01529	28.97472
 BPN Ödeme Kuruluşu A.Ş.	Hüdavendigar Caddesi 17, Fatih	financial service	+902125224888	http://www.bpn.com.tr/	41.01335	28.97749
 BPN Ödeme Kuruluşu A.Ş.	Yüksek Kaldırım Caddesi 40, Beyoğlu	financial service	+902122442040	http://www.bpn.com.tr/	41.02417	28.97499
@@ -517,31 +551,29 @@ BPN Ödeme Kuruluşu A.Ş.	Kasımpaşa Pilavcısı, Bülent Demir Caddesi 26, Be
 BPN Ödeme Kuruluşu A.Ş.	İstiklal Cd. 41/A, Beyoğlu	financial service	+902122439293	http://www.bpn.com.tr/	41.03587	28.98337
 BPN Ödeme Kuruluşu A.Ş.	Turnacı Başı Caddesi 5, Beyoğlu	financial service	+902122442050	http://www.bpn.com.tr/	41.03433	28.97932
 BP	Nuhkuyusu Caddesi 24, Üsküdar	gas station	+902166515117	https://www.bp.com/tr_tr/turkey/home.html	41.01648	29.03019
-B.PASA ESENLER OTOGAR 1	Büyük İstanbul Otogarı, Yönetim Binası Metro çıkış arkası K.:2 34170	atm			41.04045	28.89432
-B Pasa CHP Ilce Merkezi	B. Pasa, Bayrampaşa	event or party service			41.04115	28.91151
-BP	Rami Kışla Caddesi 35, ISTANBUL, İstanbul	fueling station	+902125674595	http://www.bp.com	41.03867	28.92183
+Bpasa Metro	Bayrampaşa	travel and transportation			41.04042	28.91024
+BP	Rami Kışla Caddesi 35, ISTANBUL	fueling station	+902125674595	http://www.bp.com	41.03867	28.92183
 BP	Rami Kışla Cd. No:123, Bayrampaşa	gas station	+902125442472	https://www.bp.com/tr_tr/turkey/home.html	41.0463	28.91539
 BP	50. Yıl Caddesi 3, Bayrampaşa	gas station	+902126400480	http://www.bp.com	41.05011	28.89976
-B.PASA KOCATEPE MH.	KOCATEPE MAHALLESİ ŞEHİR PARKI CADDESİ NO : 237 / B, İstanbul	atm			41.04881	28.89844
-B.PASA KOCATEPE METRO	Kocatepe Mh., Paşa Cd., 34045 Bayrampaşa/İSTANBUL	atm			41.04852	28.89571
-B.Paşa Yeni Nikah Dairesi	Bayrampaşa	government office			41.04498	28.89328
 BP	Mehmet Akif İnan Caddesi 81A, Esenler	gas station	+902124303940	https://www.bp.com/tr_tr/turkey/home.html	41.05622	28.87565
 BP	Rami Kışla Caddesi 105, Bayrampaşa	gas station	+902125442472	https://www.bp.com/tr_tr/turkey/home.html	41.05262	28.91051
 BP	Kışla Sokak 35, Eyüpsultan	gas station	+902125674595	https://www.bp.com/tr_tr/turkey/home.html	41.05137	28.91327
 Bp	Silahtarağa Caddesi 69, Eyüpsultan	gas station	+902124182838	http://www.bp.com	41.05767	28.94193
-BP	SÜTLÜCE MAH. KARAAGAÇ CAD. SÜTLÜCE NO:82, Istanbul, İstanbul	fueling station	+902122213464	http://www.bp.com	41.05686	28.95032
+BP	SÜTLÜCE MAH. KARAAGAÇ CAD. SÜTLÜCE NO:82, Istanbul	fueling station	+902122213464	http://www.bp.com	41.05686	28.95032
 BPN Ödeme Kuruluşu A.Ş.	Perpa Ticaret Merkezi, Yüzer Havuz Sokak 1, Şişli	financial service	+902122102428	http://www.bpn.com.tr/	41.0608	28.96995
 BPN Ödeme Kuruluşu A.Ş.	İncirli Dede Caddesi 33A, Şişli	financial service	+902122244384	http://www.bpn.com.tr/	41.05628	28.97614
+BPNFX Döviz Şişli	Halaskargazi Cd. No: 149-A, Şişli	financial service	+905386462599	http://www.bpnfx.com.tr/	41.0566	28.9867
 Bpazar	Likör Yanı Sokak 1, Şişli	technical service	+908506442797	http://www.bpazar.com/	41.05162	28.98704
+BPN Ödeme Kuruluşu A.Ş.	Halaskargazi Caddesi 75, Şişli	financial service	+902122512525	http://www.bpn.com.tr/	41.04943	28.98785
 BPN Ödeme Kuruluşu A.Ş.	Fatih Sultan Caddesi 120, Beyoğlu	financial service	+902126540099	http://www.bpn.com.tr/	41.05024	28.95932
 BP	Irmak Caddesi 13, Beyoğlu	gas station	+902122384962	https://www.bp.com/tr_tr/turkey/home.html	41.04144	28.97959
 BPN Ödeme Kuruluşu A.Ş.	Cumhuriyet Caddesi 61, Şişli	financial service	+902123438686	http://www.bpn.com.tr/	41.04214	28.98639
+BPN Ödeme Kuruluşu A.Ş.	Şehit Muhtar Bey Caddesi 41, Beyoğlu	financial service	+905395710003	http://www.bpn.com.tr/	41.04028	28.98348
 BP	Eski Edirne Asfaltı Sokak 383, Bayrampaşa	gas station	+902126494232	https://www.bp.com/tr_tr/turkey/home.html	41.07289	28.88666
-B.PASA B.EVLER BP 1	Birikim Petrol Ürünleri, Eski Londra Asfaltı No:385, Beşyüzevler, Bayrampaşa, İSTANBUL	atm			41.07298	28.88673
+Bp Gaz Tüpçü	Sultangazi	gas station			41.09899	28.90116
 BP	Şehit Murat Celep Caddesi 55, Sultangazi	gas station	+902125360130	https://www.bp.com/tr_tr/turkey/home.html	41.09505	28.89588
 BP	542. Sokak, Gaziosmanpaşa	gas station	+902124791919	http://www.bp.com/	41.07809	28.89903
 BPN Ödeme Kuruluşu A.Ş.	Eski Edirne Asfaltı Caddesi 212, Gaziosmanpaşa	financial service	+902126091211	http://www.bpn.com.tr/	41.0702	28.89313
-B.Pasa Alı Fuat Basg	Yıldırım Mah. Mıllet Cad. No:76 / A Bayrampaşa Bayrampaşa 34000 İstanbul	atm			41.0656	28.89372
 Bproje	İstanbul Caddesi 58, Eyüpsultan	real estate service		https://www.houseb.com.tr/	41.18666	28.87871
 BPN Ödeme Kuruluşu A.Ş.	İstanbul Caddesi 13, Eyüpsultan	financial service	+902123227200	http://www.bpn.com.tr/	41.17775	28.88439
 BP	Mustafa Kemal Bulvarı 15, ISTANBUL	fueling station	+902124272530	https://www.bp.com/tr_tr/turkey/home.html	41.07945	28.93044
@@ -553,6 +585,10 @@ BPN Ödeme Kuruluşu A.Ş.	Sinanpaşa Kuyu Sokak 11, Beşiktaş	financial servic
 BPN Ödeme Kuruluşu A.Ş.	Nısantası Kırtasıye, Hüsrev Gerede Caddesi 70, Şişli	financial service	+902122367070	http://www.bpn.com.tr/	41.04858	28.99476
 BPR Guest House	Vali Konağı Cd. No:6, Şişli	event or party service	+902122886343		41.05037	28.98981
 BPN Ödeme Kuruluşu A.Ş.	Abide-i Hürriyet Caddesi 135, Şişli	financial service	+902122821819	http://www.bpn.com.tr/	41.06334	28.99177
+BPManagement.turkey	Trump Towers, Mecidiyeköy Yolu Caddesi 12, Şişli	travel service	+905514187950	https://www.bp-management.biz/	41.06891	28.99273
+BP Management	Level 18, TRUMP TOWER, Şişli	professional service	+905319687004	https://www.bp-management.biz/	41.0674	28.99228
+BPR İletişim	İzzettin Çalışlar Sk. No:46 Blok No 1 İç Kapı No 1, Şişli	professional service	+902122887142	http://www.bpriletisim.com/	41.06394	29.01152
+Bpr Strategic	İstanbul TR, Gazi Umur Paşa Sk. İba Blokları, Beşiktaş	event or party service	+902122131336	http://www.bprstrategic.com/	41.058	29.01113
 BPN Ödeme Kuruluşu A.Ş.	Beyazgül Caddesi 18, Beşiktaş	financial service	+902122571075	http://www.bpn.com.tr/	41.06786	29.04284
 BPN Ödeme Kuruluşu A.Ş.	Talatpaşa Caddesi 289, Kağıthane	financial service	+902122813141	http://www.bpn.com.tr/	41.08179	28.99133
 BPN Ödeme Kuruluşu A.Ş.	Talatpaşa Caddesi 180, Kağıthane	financial service	+902123259622	http://www.bpn.com.tr/	41.07906	28.99593
@@ -570,6 +606,7 @@ BP	Katar Cd., Sarıyer	gas station	+902123283340	https://www.bp.com/tr_tr/turkey
 BP Klinik	Krizantem Sk. No:30, Beşiktaş	medical service	+905078145576	http://www.berrinpehlivan.com/	41.07874	29.01989
 BP İç Mimarlık & Project	Bebek Yokuşu Sok. No:2, Beşiktaş	design service	+905398503358	https://www.bpinteriors.com.tr/	41.07999	29.03493
 Bp.İnteriors & Project	Bebek Yokuşu 15, Beşiktaş	design service	+905326628172	https://www.bpinteriors.com.tr/	41.07974	29.03509
+Bp Benzin İstasyonu	Beşiktaş	gas station			41.07946	29.043
 BP	Antalya Fethiye Yolu Bulvarı 25/9, Çavdır	gas station	+902484272444	https://www.bp.com/tr_tr/turkey/home.html	37.1407	29.68932
 BPN Ödeme Kuruluşu A.Ş.	Atatürk Bulvarı 12, Acıpayam	financial service	+905547152710	http://www.bpn.com.tr/	37.42593	29.35168
 BP	DENIZLI SERINHISAR-ANTALYA KARAYOLU 8.KM.YASSIHOYUK KASABASI	fueling station	+902585643001	http://www.bp.com	37.51734	29.30323
@@ -578,7 +615,9 @@ BP	Denizli Muğla Yolu 114, Tavas	gas station	+902586133366	https://www.bp.com/t
 BP	Süleyman Demirel Caddesi 91, Pamukkale	gas station	+902582129390	https://www.bp.com/tr_tr/turkey/home.html	37.74181	29.11146
 BP	DENIZLI ACIPAYAM ASFALTI UZERI TEKKE KOYU	fueling station	+902582662545	http://www.bp.com	37.73044	29.15306
 BP	Denizli Muğla Yolu, Serinhisar	gas station	+902585915500	https://www.bp.com/tr_tr/turkey/home.html	37.56773	29.27956
+Bp Serinhisar Erkaya	CUMHURİYET MAHALLESİ, Pamukkale	b2b service	+905415014412		37.56335	29.28246
 BP	Gazi Caddesi 22, Burdur	gas station	+902482334975	https://www.bp.com/tr_tr/turkey/home.html	37.72021	30.28895
+BPN Ödeme Kuruluşu A.Ş.	Cumhuriyet Caddesi 64B, Bucak	financial service	+902483258018	http://www.bpn.com.tr/	37.45659	30.59026
 bp	Antalya Burdur Yolu 511/4, Bucak	gas station	+902483321010	https://www.bp.com/tr_tr/turkey/home.html	37.35615	30.51417
 Bpet Çomaklı/Aşağıdağ Mevki		gas station			37.27756	30.31557
 BP	669. Sk., Korkuteli	gas station	+902424461254	https://www.bp.com/tr_tr/turkey/home.html	37.06433	30.19629
@@ -586,6 +625,7 @@ BPN Ödeme Kuruluşu A.Ş.	KİREMİTLİ MAHMEHMET AKİF ERSOY BLV 1 F, Korkuteli
 BP Petrol Ofisi	Söğütçük Köyü	gas station			37.01579	30.33203
 BP	KOMURCULER MAH.AZIZOGLU SK. NO:24/1, ANTALYA	fueling station	+902424212333	https://www.bp.com/tr_tr/turkey/home.html	37.0928	30.6203
 BP	Akdeniz Bulvarı 288, Döşemealtı	gas station	+902424212647	https://www.bp.com/tr_tr/turkey/home.html	37.04995	30.62156
+BP Yeniköy	Döşemealtı	travel and transportation			37.03942	30.62347
 Bp	Namık Kemal Bulvarı 61, Kepez	gas station	+902423458095	https://www.bp.com/tr_tr/turkey.html	36.91914	30.6718
 BP	Dumlupınar Blv. No:83, Kepez, Antalya	gas station	+908002110229	https://www.bp.com/tr_tr/turkey/home.html	36.91119	30.66475
 BPN Ödeme Kuruluşu A.Ş.	AKDÜNİVKAMPÜSÜ ÇINAR AVM 17 E, Kepez	financial service	+902422279527	http://www.bpn.com.tr/	36.8995	30.65064
@@ -611,6 +651,8 @@ BP	Gazi Bulvarı 680, Kepez	gas station	+902423218540	https://www.bp.com/tr_tr/t
 BP	Sakarya Bulvarı 222, Kepez	gas station	+902423250215	https://www.bp.com/tr_tr/turkey/home.html	36.91892	30.6978
 Bp	Yeşilırmak Caddesi 317, Kepez	gas station	+902423125500	https://www.bp.com/tr_tr/turkey/home.html	36.93995	30.71
 BP	Mersin - Antalya Yolu 5, Aksu/Antalya	fueling station	+902427240030	https://www.bp.com/tr_tr/turkey/home.html	36.94	30.9244
+Bpet	Serik Cd. No:10, Aksu	gas station	+902424263031	http://www.bpet.com.tr	36.9477	30.8456
+BP	Mersin - Antalya Yolu, Aksu	gas station	+902427240030	https://www.bp.com/tr_tr/turkey/home.html	36.94687	30.8521
 BP	Serik Cd. No:1, Aksu, Antalya	gas station	+902424631133	https://www.bp.com/tr_tr/turkey/home.html	36.93481	30.81461
 BP	Antalya Isparta Yolu, Aksu	gas station	+902424262737	https://www.bp.com/tr_tr/turkey.html	36.94909	30.82968
 BPN Ödeme Kuruluşu A.Ş.	Karakoyunlular Caddesi 4/1, Serik	financial service	+902427255095	http://www.bpn.com.tr/	36.91504	31.10508
@@ -629,7 +671,7 @@ BPN Ödeme Kuruluşu A.Ş.	Şerafeddin Caddesi 39, Karatay	financial service	+90
 BPN Ödeme Kuruluşu A.Ş.	Mevlana Caddesi 21, Karatay	financial service	+903323532068	http://www.bpn.com.tr/	37.8723	32.49665
 BPN Ödeme Kuruluşu A.Ş.	Ferit Paşa Caddesi 60B, Meram	financial service	+903323211851	http://www.bpn.com.tr/	37.86674	32.47913
 BP Akademi Konya	Manolya Sokak 1, Meram		+905449254142	http://bpakademikonya.com/	37.8684	32.46737
-BP	Karaman Cd. No:110, Meram, 42	gas station	+903322550359	https://www.bp.com/tr_tr/turkey.html	37.86606	32.5007
+BP	Karaman Cd. No:110, Meram	gas station	+903322550359	https://www.bp.com/tr_tr/turkey.html	37.86606	32.5007
 Bp	Garaj Cd., Karatay	gas station	+903323513360	https://www.bp.com/tr_tr/turkey.html	37.86451	32.50308
 BP	Azerbeycan Caddesi 14, Meram	gas station	+903323218900	https://www.bp.com/tr_tr/turkey/home.html	37.85651	32.47109
 BPN Ödeme Kuruluşu A.Ş.	Atatürk Caddesi 48, Pamukkale	financial service	+905543758923	http://www.bpn.com.tr/	37.96385	29.10365
@@ -637,12 +679,14 @@ BPN Ödeme Kuruluşu A.Ş.	Hükümet Caddesi 14, Çivril	financial service	+9025
 BP	Atatürk Bulvarı 108, Uşak	gas station	+902762157940	https://www.bp.com/tr_tr/turkey/home.html	38.67639	29.38832
 BP	1. Özatik Sok No:26, Uşak	gas station	+908002110229	http://www.bp.com/	38.67326	29.41176
 BPN Ödeme Kuruluşu A.Ş.	Gazi Bulvarı 22B, Uşak	financial service	+902762275555	http://www.bpn.com.tr/	38.67105	29.40791
+BPN Ödeme Kuruluşu A.Ş.	Meydan Sokak 6, Uşak	financial service	+902762121010	http://www.bpn.com.tr/	38.67553	29.40271
 BPN Ödeme Kuruluşu A.Ş.	Kuzu Sokak 4, Uşak	financial service	+902762123563	http://www.bpn.com.tr/	38.67993	29.40404
 BPN Ödeme Kuruluşu A.Ş.	İsmet Paşa Caddesi 25B, Uşak	financial service	+902762273366	http://www.bpn.com.tr/	38.67763	29.40545
-BP	Halil Kaya Gedik Bulvarı 76, Usak, Uşak	fueling station	+902762310079	http://www.bp.com	38.66184	29.43103
+BP	Halil Kaya Gedik Bulvarı 76, Usak	fueling station	+902762310079	http://www.bp.com	38.66184	29.43103
 BP	Vatan Cad No:69, Banaz	gas station	+908002110229	https://www.bp.com/tr_tr/turkey/home.html	38.73125	29.74183
 BP	Uşak Caddesi 49, Banaz	gas station	+902763151222	https://www.bp.com/tr_tr/turkey/home.html	38.73122	29.74199
-BP	ATATURK BULVARI NO:10, Kutahya, Kütahya	fueling station	+902742161116	http://www.bp.com	39.42125	29.98734
+BPN Ödeme Kuruluşu A.Ş.	Çamlıbahçe Sokak 10A, Kütahya	financial service	+905454559925	http://www.bpn.com.tr/	39.41823	29.98355
+BP	ATATURK BULVARI NO:10, Kutahya	fueling station	+902742161116	http://www.bp.com	39.42125	29.98734
 BP	Afyon Denizli Yolu, Sinanpasa	gas station	+902723222144	https://www.bp.com/tr_tr/turkey/home.html	38.74542	30.35539
 BP	Akören Köyü İç Yolu, Sinanpaşa	gas station	+902723132121	https://www.bp.com/tr_tr/turkey/home.html	38.78228	30.37501
 BP	Kütahya Yolu Bulvarı 7, Afyonkarahisar	gas station	+902722525400	https://www.bp.com/tr_tr/turkey/home.html	38.79275	30.45442
@@ -663,7 +707,7 @@ BP	Bursa Eskişehir Yolu, Tepebaşı	gas station	+902223150444	https://www.bp.co
 BP	Bursa Eskişehir Yolu 382, Tepebaşı	gas station	+902222275555	https://www.bp.com/tr_tr/turkey/home.html	39.82997	30.33168
 BP	Bilecik Eskişehir Kütahya Yolu, Inonu	gas station	+902225938211	https://www.bp.com/tr_tr/turkey/home.html	39.70252	30.15381
 BP	Kütahya - Eskişehir Yolu No:651	gas station	+908002110229	https://map.bp.com/tr-TR/TR/petrol-istasyonu/eskisehir/eskisehirtepebasi/229773567	39.72672	30.36303
-BP	Bilecik Eskişehir Kütahya Yolu Inönu Kutahya Karayolu 26.Km. Kumbet Yeniköy, İnönü	gas station	+902225938212	https://map.bp.com/tr-TR/TR/petrol-istasyonu/eskisehir/kukrer/15176	39.69102	30.15615
+BP	Bilecik Eskişehir Kütahya Yolu Inönu Kutahya Karayolu 26.Km. Kumbet Yeniköy	gas station	+902225938212	https://map.bp.com/tr-TR/TR/petrol-istasyonu/eskisehir/kukrer/15176	39.69102	30.15615
 BP	Ahmet Derin Cd., Merkezsıhlar	gas station	+902742310305	https://www.bp.com/tr_tr/turkey/home.html	39.45626	29.9338
 BPN Ödeme Kuruluşu A.Ş.	Mithatpaşa Caddesi 94, Kütahya	financial service	+5357266012	http://www.bpn.com.tr/	39.42377	29.97917
 BP	12. Sk. No:1/1, Kütahya	gas station	+902742321303	https://www.bp.com/tr_tr/turkey/home.html	39.43089	29.97192
@@ -700,7 +744,7 @@ BPN Ödeme Kuruluşu A.Ş.	İki Eylül Caddesi 83A, Odunpazarı	financial servic
 BP	Gazi Yakup Satar Caddesi 137, Tepebaşı	gas station	+902223239090	https://www.bp.com/tr_tr/turkey/home.html	39.78589	30.52765
 Bp	Oglakçi Mah. Oglakçi Sokagi No:114, Eskisehir	gas station	+905337400757		39.54945	31.73703
 bp	Dumlupınar Blv. No:100, Polatlı, Ankara	gas station	+903126244921	https://www.bp.com/tr_tr/turkey/home.html	39.57339	32.12705
-BP	Nasrettin Hoca Blv. No:15/1, Polatlı, 06	gas station	+903126244921	https://www.bp.com/tr_tr/turkey/home.html	39.57373	32.13716
+BP	Nasrettin Hoca Blv. No:15/1, Polatlı	gas station	+903126244921	https://www.bp.com/tr_tr/turkey/home.html	39.57373	32.13716
 BP	Akşehir Caddesi 26, Yunak	gas station	+903328512070	https://www.bp.com/tr_tr/turkey/home.html	38.80535	31.73879
 BP	Mimar Sinan Cad No:89, Yunak, Konya	gas station	+908002110229	http://www.bp.com	38.81548	31.75923
 BP Haraniler Petrol (sanayi)	Hamidiye Mahallesi Emniyet Müdürlüğü Karşısı, Karaman	fueling station	+903382141078	http://www.bp.com	37.18648	33.2334
@@ -715,10 +759,12 @@ BP	Konya Cd. No:29, Karapınar	gas station	+908002110229	https://www.bp.com/tr_t
 BP	Konya Aksaray Yolu	gas station	+903822155505	https://www.bp.com/tr_tr/turkey/home.html	38.29212	33.76249
 BP	D-750 1, Aksaray	gas station	+903822151199	https://www.bp.com/tr_tr/turkey/home.html	38.3646	34.0072
 BPN Ödeme Kuruluşu A.Ş.	559. Sokak 22, Aksaray	financial service	+903822130279	http://www.bpn.com.tr/	38.37198	34.02648
-BP	Prof. Dr. Bahriye Üçok Cd, Ereğli, 42	gas station	+903327131183	https://www.bp.com/tr_tr/turkey/home.html	37.51418	34.04556
+Bpet	Adana Aksaray Yolu, Konya	gas station			37.87831	34.1503
+BP	Adana Konya Yolu 223/2, Ereğli	gas station	+903327131515	https://www.bp.com/tr_tr/turkey/home.html	37.52746	34.06015
+BP	Prof. Dr. Bahriye Üçok Cd, Ereğli	gas station	+903327131183	https://www.bp.com/tr_tr/turkey/home.html	37.51418	34.04556
 BP	Niğde-Konya Yolu No:1, Ereğli	gas station	+903327131681	https://www.bp.com/tr_tr/turkey/home.html	37.58488	33.93879
 BP	Ankara Cd., Cihanbeyli, Konya	gas station	+908002110229	https://www.bp.com/tr_tr/turkey/home.html	38.65606	32.91808
-BP	Kırıkkale - Konya Yolu No:6, Kulu, 42	gas station	+903326415377	https://www.bp.com/tr_tr/turkey/home.html	39.09248	33.07389
+BP	Kırıkkale - Konya Yolu No:6, Kulu	gas station	+903326415377	https://www.bp.com/tr_tr/turkey/home.html	39.09248	33.07389
 BP	Dumlupınar Blv. No:80, Etimesgut, Ankara	gas station	+903122991388	https://www.bp.com/tr_tr/turkey.html	39.83368	32.58346
 BP	Gölbaşı İncek Yolu 19	gas station	+903124996077	https://www.bp.com/tr_tr/turkey.html	39.77503	32.67143
 BP	Yağlıpınar Küme Evler 378, Gölbaşı	gas station	+903124995060	http://www.bp.com/	39.63714	32.82754
@@ -730,12 +776,12 @@ BP	Ankara Aksaray Yolu	gas station	+903822274101	https://www.bp.com/tr_tr/turkey
 BPN Ödeme Kuruluşu A.Ş.	Şehit Ramazan Ünver Caddesi 1, Ağaçören	financial service	+905426322222	http://www.bpn.com.tr/	38.73655	34.04107
 BP	Ali Sepici Bulvarı 24, Çukurova	gas station	+903222332663	https://www.bp.com/tr_tr/turkey/home.html	37.04037	35.30274
 BPN Ödeme Kuruluşu A.Ş.	Ali Sepici Bulvarı 4, Çukurova	financial service	+903222328586	http://www.bpn.com.tr/	37.03785	35.30495
-BP	Otoyol Kuzey Bağlantı Blv No:6, Çukurova, 01	gas station	+905321770435	https://www.bp.com/tr_tr/turkey/home.html	37.02921	35.20552
+BP	Otoyol Kuzey Bağlantı Blv No:6, Çukurova	gas station	+905321770435	https://www.bp.com/tr_tr/turkey/home.html	37.02921	35.20552
 BP	Dr. Sadık Ahmet Bulvarı 19, Seyhan	gas station	+903223513290	https://www.bp.com/tr_tr/turkey/home.html	37.02694	35.25394
 BPN Ödeme Kuruluşu A.Ş.	KARASOKU MH ALTUNÖREN 1 İŞ H 2 KAT 8, Seyhan	financial service	+905336531993	http://www.bpn.com.tr/	37.01483	35.30636
 BP	Turhan Cemal Beriker Blv., Seyhan	gas station	+903224411000	https://www.bp.com/tr_tr/turkey/home.html	36.99586	35.2224
 BP	Turhan Cemal Beriker Bulvarı 457, Seyhan	gas station	+903224294663	https://www.bp.com/tr_tr/turkey/home.html	36.9962	35.25471
-BP	Havaalani Karsisi Trafik Sube Mud.karsis, Turhan Cemal Beriker Blv. No:334, Seyhan, 01	gas station	+903244354455	https://www.bp.com/tr_tr/turkey/home.html	36.99383	35.29769
+BP	Havaalani Karsisi Trafik Sube Mud.karsis, Turhan Cemal Beriker Blv. No:334, Seyhan	gas station	+903244354455	https://www.bp.com/tr_tr/turkey/home.html	36.99383	35.29769
 BP	Turhan Cemal Beriker Bulvarı 334, Seyhan	gas station	+903244354455	https://www.bp.com/tr_tr/turkey/home.html	36.9944	35.28875
 BP	Bakımyurdu Cd. 207, ADANA	fueling station	+903224322839	https://www.bp.com/tr_tr/turkey/home.html	36.98699	35.30892
 BP	Şht. Astğm. Kemal Yüzgeç Blv., Seyhan	gas station	+903223513290	https://www.bp.com/tr_tr/turkey/home.html	36.95386	35.31349
@@ -747,6 +793,7 @@ BPN Ödeme Kuruluşu A.Ş.	Şehit Cengiz Topel Caddesi 2a, Tarsus	financial serv
 BP	Sait Polat Bulvarı 65A, Tarsus	gas station	+905322264048	https://www.bp.com/tr_tr/turkey/home.html	36.90293	34.86908
 BP	ACIKUYU KOYU ASAGI MEVKII NO:137/A, Konya	fueling station		http://www.bp.com	37.71679	34.29226
 BP	Bahriye Üçok Cd., Ulukısla	gas station	+903885135060	http://www.bp.com/	37.64032	34.36268
+Bpet-Oztac Petrol	Adana Aksaray Yolu, Ulukışla	gas station			37.54297	34.52518
 BP Potuklar Petrol	Çevre Yolu Manastır Potuk Sok. No:5, Bor, Niğde	fueling station	+903883113535	http://www.bp.com.tr	37.87966	34.55461
 BP	Burhan Sokak 19, Niğde	gas station	+903882131156	https://www.bp.com/tr_tr/turkey/home.html	37.96546	34.68371
 BP	Kayseri Kırşehir Yolu, Mucur	fueling station	+903868124612	http://www.bp.com	39.06686	34.3695
@@ -756,7 +803,6 @@ BP	Ilıca Sk., Nevşehir	gas station	+903842143636	http://www.bp.com	38.63564	34
 BPN Ödeme Kuruluşu A.Ş.	Süer Sokak 14, Nevşehir	financial service	+905396832040	http://www.bpn.com.tr/	38.62525	34.71344
 BP	Nevşehir Caddesi 50	gas station	+905324471802	https://www.bp.com/tr_tr/turkey.html	38.5784	34.72748
 BPN Ödeme Kuruluşu A.Ş.	Dumlupınar Caddesi 90, Ürgüp	financial service	+903843416030	http://www.bpn.com.tr/	38.62968	34.91609
-B/Pet Petrol Hacıbekiroğulları	Akpınar Köyü 1. km, Kozaklı	manufacturer	+905327389249		39.11482	34.92798
 BPET Hacıbekiroğulları Petrol	Akpınar Köyü 1.Km Kozaklı Yolu Üstü	gas station	+905376087720		39.13665	34.9151
 BP	Kayseri Cd. No:97, Kozaklı İlçe Merkezi	gas station	+908002110229	https://www.bp.com/tr_tr/turkey/home.html	39.19075	34.84223
 BP	Kayseri Cd. No:126, Kozaklı	gas station	+908002110229	https://www.bp.com/tr_tr/turkey/home.html	39.18769	34.83972
@@ -765,10 +811,10 @@ BPN Ödeme Kuruluşu A.Ş.	Çamlık Caddesi 27, Yozgat	financial service	+903542
 BPN Ödeme Kuruluşu A.Ş.	Meydan Market, Necmettin Altınok Caddesi 32, Yozgat	financial service	+903542126877	http://www.bpn.com.tr/	39.82105	34.80857
 BPN Ödeme Kuruluşu A.Ş.	Eskibelediye Caddesi 29F, Boğazlıyan	financial service	+903546451154	http://www.bpn.com.tr/	39.19195	35.24422
 BP	Kayseri Niğde Yolu 4A, Yesilhisar	gas station	+905455686364	https://www.bp.com/tr_tr/turkey/home.html	38.47129	35.15931
+BP	Bangabandhu Blv. No:24, Çankaya	gas station	+903122412846	https://www.bp.com/tr_tr/turkey/home.html	39.8765	32.68702
 Bp Güvercinlik Terminali	Etimesgut	travel service			39.9306	32.76037
 BP	DEGOL CAD.BAHÇELIEVLER (PAFTA:-ADA:2660-PARSEL:20) NO:53, Ankara	fueling station		http://www.bp.com	39.93236	32.82868
 BP	Aşkabat Caddesi 63, Çankaya	gas station	+903122408885	https://www.bp.com/tr_tr/turkey.html	39.91807	32.82807
-B² Pilates Studio	1443. Cadde 25A, Çankaya	gym	+905331345587	https://instagram.com/b2pilatestudio?utm_medium=copy_link	39.91004	32.81318
 BP	Eskişehir Yolu 100, Çankaya	gas station	+903122847712	https://www.bp.com/tr_tr/turkey.html	39.90956	32.7948
 BP	Mevlana Bulvarı 157A, Çankaya	gas station	+903122870581	https://www.bp.com/tr_tr/turkey/home.html	39.89966	32.81428
 BP	Dikmen Caddesi 376, Çankaya	gas station	+903124763900	https://www.bp.com/tr_tr/turkey/home.html	39.87015	32.82735
@@ -778,7 +824,7 @@ Bp yapı inşaat	Şht. Kaymakam Fatih Safitürk Bulvarı 47/2C, Yenimahalle	real
 BP	Lise Caddesi 1, Sincan	gas station	+903122766683	https://www.bp.com/tr_tr/turkey/home.html	39.96076	32.59941
 BP	Ahi Mesut Blv No:368B, Sincan, Ankara	gas station	+903122842637	https://www.bp.com/tr_tr/turkey/home.html	39.96403	32.5623
 BP	Ayaş Ankara Yolu Blv. No:201, Sincan	gas station	+903122680300	https://www.bp.com/tr_tr/turkey.html	39.97393	32.5955
-BP	Fatih Sultan Mehmet Blv No:544, Yenimahalle, 06	gas station	+908002110229	https://www.bp.com/tr_tr/turkey/home.html	39.95907	32.6887
+BP	Fatih Sultan Mehmet Blv No:544, Yenimahalle	gas station	+908002110229	https://www.bp.com/tr_tr/turkey/home.html	39.95907	32.6887
 BP	Bağdat Caddesi 334, Yenimahalle	gas station	+903123543413	https://www.bp.com/tr_tr/turkey/home.html	39.96426	32.75482
 BP	Alınteri Bulvarı 47, Yenimahalle	gas station	+903122176609	https://www.bp.com/tr_tr/turkey/home.html	39.97325	32.75653
 BPN Ödeme Kuruluşu A.Ş.	357. Cadde 11A, Yenimahalle	financial service	+903123450225	http://www.bpn.com.tr/	39.96847	32.78466
@@ -789,7 +835,9 @@ Bp	Kırıkkale Çorum Yozgat Yol	gas station	+903182841880	https://www.bp.com/tr
 BPN Ödeme Kuruluşu A.Ş.	Sokullu Mehmetpaşa Caddesi 171, Çankaya	financial service	+905457268452	http://www.bpn.com.tr/	39.87581	32.83166
 BP	Doğukent Caddesi 356, Mamak	gas station	+903123910404	https://www.bp.com/tr_tr/turkey/home.html	39.88505	32.92074
 BPN Ödeme Kuruluşu A.Ş.	Piyade Sokak 15, Çankaya	financial service	+903124400422	http://www.bpn.com.tr/	39.88747	32.85343
+BPOSH Image Consultants	Çankaya	personal or beauty service	+919136609898	http://www.bposh.in/	39.89411	32.84031
 Bp	Reşit Galip Caddesi 2, Çankaya	gas station	+903124365000	http://www.bp.com	39.90447	32.86859
+Bp	Bestekar Caddesi 10, Çankaya	gas station	+903123841447	https://www.bp.com/tr_tr/turkey.html	39.90938	32.8591
 BPN Ödeme Kuruluşu A.Ş.	Tunalı Hilmi Caddesi 50, Çankaya	financial service	+903124674983	http://www.bpn.com.tr/	39.91215	32.86626
 BP	Samsun Sivas Yolu 48, Mamak	gas station	+903123727773	https://www.bp.com/tr_tr/turkey/home.html	39.9129	32.94897
 BPN Ödeme Kuruluşu A.Ş.	Mithatpaşa Caddesi 47D, Çankaya	financial service	+905332152608	http://www.bpn.com.tr/	39.92075	32.85895
@@ -797,14 +845,15 @@ BPN Ödeme Kuruluşu A.Ş.	Sakarya Caddesi 13, Çankaya	financial service	+90312
 BPN Ödeme Kuruluşu A.Ş.	İzmir 1. Cadde 36a, Çankaya	financial service	+905369409585	http://www.bpn.com.tr/	39.92118	32.85094
 BPN Ödeme Kuruluşu A.Ş.	Tıp Fakültesi Caddesi 150C, Mamak	financial service	+903123891320	http://www.bpn.com.tr/	39.92498	32.90199
 BPN Ödeme Kuruluşu A.Ş.	Ihlamur Caddesi 5, Çankaya	financial service	+905325142461	http://www.bpn.com.tr/	39.92337	32.85338
+Bp Hızır Grup	Altındağ	gas station			39.92848	32.86541
 BP	Kızılırmak Sok Mevkii No:2, Yahşihan	gas station	+903122784713	http://www.bp.com	39.93263	33.39905
 BP	19 Mayıs Bulvarı 282, Mamak	gas station	+903125980553	https://www.bp.com/tr_tr/turkey/home.html	39.93567	33.02123
 BPN Ödeme Kuruluşu A.Ş.	ÇANKAYA CAD NO 6 C	financial service	+903124416810	http://www.bpn.com.tr/	39.93336	32.85974
 BP Mehmet Ercan Boran Petrol	Plevne Cd., Mamak, Ankara	gas station	+903123638883	https://www.bp.com/tr_tr/turkey/home.html	39.94248	32.88699
-BP	19 Mayıs Blv. No:280/2, Mamak, 06	gas station	+903125980553	https://www.bp.com/tr_tr/turkey/home.html	39.94608	33.03931
+BP	19 Mayıs Blv. No:280/2, Mamak	gas station	+903125980553	https://www.bp.com/tr_tr/turkey/home.html	39.94608	33.03931
 BPET Energy Altındağ	Altındağ	professional service	+905325097471	http://Www.bpet.com.tr/	39.94523	32.8728
 BP	Fatih Sultan Mehmet Bulvarı 112, Altındağ	gas station	+903123240136	https://www.bp.com/tr_tr/turkey/home.html	39.95001	32.83732
-BP	Sebze Bahçeleri Cd. No:10, Altındağ, 06	gas station	+903123841447	https://www.bp.com/tr_tr/turkey/home.html	39.95223	32.83712
+BP	Sebze Bahçeleri Cd. No:10, Altındağ	gas station	+903123841447	https://www.bp.com/tr_tr/turkey/home.html	39.95223	32.83712
 BP	19 Mayıs Blv. 127, ANKARA	fueling station	+903125980107	https://www.bp.com/tr_tr/turkey/home.html	39.94927	33.04852
 BP	Açıkel Sokak 2, Altındağ	gas station	+903123091060	https://www.bp.com/tr_tr/turkey.html	39.95381	32.8604
 BPN Ödeme Kuruluşu A.Ş.	Şehit Rafet Sever Caddesi 108E, Altındağ	financial service	+905382906000	http://www.bpn.com.tr/	39.96499	32.9157
@@ -813,13 +862,16 @@ BP	Ankara Yolu Caddesi 289, Yıldırım, Bursa	fueling station	+902243671200	htt
 BPN Ödeme Kuruluşu A.Ş.	3. Orta Sokak 1, Yıldırım	financial service	+902243603034	http://www.bpn.com.tr/	40.19291	29.10083
 Bp	Ankara Yolu Caddesi 71, Yıldırım	gas station	+902243602605	https://www.bp.com/tr_tr/turkey.html	40.19197	29.08781
 BP	Birol Sokak 88, Yıldırım	gas station	+902243622271	https://www.bp.com/tr_tr/turkey/home.html	40.19131	29.08225
-bp	İnönü Cad. No:44, Osmangazi, 16	gas station	+902242234169	https://www.bp.com/tr_tr/turkey/home.html	40.18562	29.06954
+bp	İnönü Cad. No:44, Osmangazi	gas station	+902242234169	https://www.bp.com/tr_tr/turkey/home.html	40.18562	29.06954
 BP	İnönü Caddesi 44, Osmangazi	gas station	+902242234169	https://www.bp.com/tr_tr/turkey/home.html	40.18548	29.0695
 BPN Ödeme Kuruluşu A.Ş.	Haşim İşcan Caddesi 18, Osmangazi	financial service	+902242205262	http://www.bpn.com.tr/	40.18813	29.06351
 BPN Ödeme Kuruluşu A.Ş.	Koruyucu İş Hanı, Atatürk Caddesi 39, Osmangazi	financial service	+902242204848	http://www.bpn.com.tr/	40.18308	29.06532
 BPN Ödeme Kuruluşu A.Ş.	2. Okul Sokak 6, Osmangazi	financial service	+905382125555	http://www.bpn.com.tr/	40.18349	29.06167
+BPN Ödeme Kuruluşu A.Ş.	Kutucular Sokak 16, Osmangazi	financial service	+902242732273	http://www.bpn.com.tr/	40.18427	29.06261
 Bp	YESILOVA MAH. ISTANBUL CAD. NO:224, BURSA	fueling station	+902242540031	https://www.bp.com/tr_tr/turkey/home.html	40.20929	29.0613
 BPN Ödeme Kuruluşu A.Ş.	Celal Bayar Caddesi 199, Osmangazi	financial service	+905335240024	http://www.bpn.com.tr/	40.19508	29.06092
+BPN Ödeme Kuruluşu A.Ş.	2. İçli Sokak 4E, Osmangazi	financial service	+5370278740	http://www.bpn.com.tr/	40.19461	29.05729
+BPN Ödeme Kuruluşu A.Ş.	İlkbahar Caddesi 9, Osmangazi	financial service	+902242538500	http://www.bpn.com.tr/	40.1949	29.05628
 BPN Ödeme Kuruluşu A.Ş.	Altıparmak Caddesi 21, Osmangazi	financial service	+902242236555	http://www.bpn.com.tr/	40.18925	29.05446
 BPN Ödeme Kuruluşu A.Ş.	İlkbahar Caddesi 32B, Osmangazi	financial service	+905394724477	http://www.bpn.com.tr/	40.1918	29.05488
 BPN Ödeme Kuruluşu A.Ş.	Darmstad Caddesi 34, Osmangazi	financial service	+905343260053	http://www.bpn.com.tr/	40.19453	29.05376
@@ -839,11 +891,12 @@ BP	Bağdat Cad. 345/A, Maltepe	gas station	+902164413411	https://www.bp.com/tr_t
 BP	Bağdat Caddesi 345A, Maltepe	gas station	+902164413411	https://www.bp.com/tr_tr/turkey/home.html	40.93136	29.12879
 BP	Dörtler Sokak 2, Maltepe	gas station	+902165189000	https://www.bp.com/tr_tr/turkey/home.html	40.93771	29.13808
 BP	Zümrütevler Mah. Atatürk Cad. NO:8, İstanbul	fueling station	+902164415478	http://www.bp.com	40.93748	29.141
-BP	Cevizlibagdat Caddesi NO:325, Istanbul, İstanbul	fueling station	+902163526355	http://www.bp.com	40.91149	29.15335
+BP	Cevizlibagdat Caddesi NO:325, Istanbul	fueling station	+902163526355	http://www.bp.com	40.91149	29.15335
 BP	Ankara Caddesi 114, Kartal	gas station	+902163748630	https://www.bp.com/tr_tr/turkey/home.html	40.8876	29.1915
 BP	Spor Caddesi 61, Kartal	gas station	+902164880420	https://www.bp.com/tr_tr/turkey/home.html	40.89674	29.20339
 BP	Soğanlık, Kuzey Yolu No:34, Kartal	gas station	+908002110229	http://www.bp.com/	40.91078	29.19907
 BP	Muhtar Ahmet Sugün Cd., Çınarcık	gas station	+902268337581	https://www.bp.com/tr_tr/turkey/home.html	40.64675	29.12866
+Bp Petrolleri A.Ş	Gemlik	manufacturer			40.4361	29.15716
 BP	Ankara Yolu 18.km Kumluk Mevkii, Kestel	gas station	+905438402997	https://www.bp.com/tr_tr/turkey/home.html	40.21198	29.27384
 BP	Termal Yolu No:1, Yalova	gas station	+908002110229		40.64527	29.23322
 BPN Ödeme Kuruluşu A.Ş.	Fatih Caddesi 71, Yalova	financial service	+902268100023	http://www.bpn.com.tr/	40.65602	29.25797
@@ -851,6 +904,7 @@ BPN Ödeme Kuruluşu A.Ş.	İsmet Acar Caddesi 49A, Yalova	financial service	+90
 BPN Ödeme Kuruluşu A.Ş.	Fatih Caddesi 2, Yalova	financial service	+902268141056	http://www.bpn.com.tr/	40.65667	29.2703
 BPN Ödeme Kuruluşu A.Ş.	İsmet Acar Caddesi 14, Yalova	financial service	+902268139901	http://www.bpn.com.tr/	40.65675	29.26865
 BP	1.KISIM YENI BURSA Y, Yalova	fueling station	+902268112002	http://www.bp.com	40.64627	29.28308
+BPN Ödeme Kuruluşu A.Ş.	Cumhuriyet Caddesi 13, Yalova	financial service	+902268131650	http://www.bpn.com.tr/	40.65489	29.28419
 BP	YALOVA-IZMIT YOLU KARAYOLU NO:2	fueling station	+902268141222	http://www.bp.com	40.65807	29.29165
 BP	İzmit Yalova Yolu, Çiftlikköy	gas station	+902263526234	https://www.bp.com/tr_tr/turkey/home.html	40.66232	29.31238
 BP Tuna Tesisleri	Orhangazi, Bursa	gas station	+902245865215	https://www.bp.com/tr_tr/turkey/home.html	40.44808	29.27452
@@ -869,13 +923,14 @@ BP	Adnan Menderes Bulvarı 33/a, Pendik	gas station	+902164830212	https://www.bp
 BPN Ödeme Kuruluşu A.Ş.	Aydınlı Yolu Caddesi 202, Pendik	financial service	+902163541060	http://www.bpn.com.tr/	40.8733	29.26022
 BPN Ödeme Kuruluşu A.Ş.	Osmanlı Bulvarı 6, Pendik	financial service	+902166851313	http://www.bpn.com.tr/	40.92845	29.30997
 BP	Ankara Cd., Pendik	gas station	+902164283929	http://www.bp.com/	40.91494	29.30364
-BP	Demokrasi Caddesi 38A, ISTANBUL, İstanbul	fueling station	+902163943501	https://www.bp.com/tr_tr/turkey/home.html	40.89388	29.3552
+BP	Demokrasi Caddesi 38A, ISTANBUL	fueling station	+902163943501	https://www.bp.com/tr_tr/turkey/home.html	40.89388	29.3552
 BP	Mehmet Akif Ersoy NO 25, Elbistan, Kahramanmaraş	fueling station	+905426876279	http://www.bp.com	40.90764	29.34336
 BP	İstanbul Park Bulvarı 48, Tuzla	gas station	+902166771616	https://www.bp.com/tr_tr/turkey/home.html	40.9358	29.36114
 BPM Battery Solutions	Tepeören Mah. İstanbul Tuzla Organize Sanayi Bölgesi (İTOSB Recep Bilal Hancı Cad. No:4/20	manufacturer	+902166299060	https://www.bpmbattery.com/	40.88433	29.40834
 BP	Organize Caddesi 7, Gebze	gas station	+902627513462	https://www.bp.com/tr_tr/turkey/home.html	40.88268	29.4159
 BP	Organize Caddesi 7, Gebze	gas station	+902627513462	https://www.bp.com/tr_tr/turkey/home.html	40.88263	29.41585
 BPW Otomotiv	Gebze Organize Sanayi Bölgesi, 800. Sk., Kocaeli	manufacturer	+902626771870	www.bpw.com.tr	40.86465	29.42777
+Bp Gebze	Gebze	automotive service		http://www.bp.com.tr	40.87024	29.41425
 Bp	Adnan Kahveci Caddesi 5, Çayırova	gas station	+905336986202	http://www.bp.com	40.86589	29.37827
 BP	Anadolu Cd. No:12, Çayırova, Kocaeli	gas station	+908002110229	https://www.bp.com/tr_tr/turkey/home.html	40.86353	29.39084
 BP	553. Sk. 4, Çayırova	gas station	+902626589797	http://www.bp.com/	40.83874	29.40803
@@ -888,14 +943,16 @@ BP	Yeşilvadi Sokak 1, Ataşehir	gas station	+902163804099	https://www.bp.com/tr
 BP	Eski Kısıklı Caddesi 1, Üsküdar	gas station	+902164221348	https://www.bp.com/tr_tr/turkey/home.html	41.02418	29.05484
 BPN Ödeme Kuruluşu A.Ş.	Çengelköy Caddesi 37, Üsküdar	financial service	+902163217374	http://www.bpn.com.tr/	41.04982	29.05438
 BP	Kuleli Caddesi 4, Üsküdar	gas station	+902163215542	https://www.bp.com/tr_tr/turkey/home.html	41.05189	29.05207
+Bp, Dudullu	Üsküdar	gas station			41.01846	29.07535
 BPN Ödeme Kuruluşu A.Ş.	Karadeniz Caddesi 2, Üsküdar	financial service	+905353516964	http://www.bpn.com.tr/	41.03133	29.08016
+BPN Ödeme Kuruluşu A.Ş.	Sırrı Bey Sokaği No:1, 34450, Sarıyer	financial service	+905366812186	http://www.bpn.com.tr/	41.16969	29.05471
 BPN Ödeme Kuruluşu A.Ş.	Saip Molla Caddesi 3, Beykoz	financial service	+902163312407	http://www.bpn.com.tr/	41.1185	29.09803
 Bp Mermer Petrol	Kelle İbrahim Caddesi 25/a, Beykoz	gas station	+902164131515	http://www.mermerpetrol.com/	41.12779	29.09612
 Bpm Athletic	RüzgarlıBahçe Mah, Feragat Sokak No:3a, Beykoz	gym	+905327155477	http://www.bpmathletic.com/	41.09347	29.09677
 BP	CUMHURIYET CAD NO 4, Beykoz, İstanbul	fueling station	+902164139369	http://www.bp.com	41.09489	29.09751
 BPN Ödeme Kuruluşu A.Ş.	Akdeniz Caddesi 28, Ümraniye	financial service	+905336469151	http://www.bpn.com.tr/	41.00794	29.1047
 BP	Yakacık Caddesi 25, Sancaktepe	gas station	+902163116104	https://www.bp.com/tr_tr/turkey/home.html	40.96638	29.21645
-BP	Yakacak Caddesi 23, Istanbul, İstanbul	fueling station		http://www.bp.com	40.96632	29.22037
+BP	Yakacak Caddesi 23, Istanbul	fueling station		http://www.bp.com	40.96632	29.22037
 BP	Erdoğan Caddesi 6, Sultanbeyli	gas station	+902163983363	https://www.bp.com/tr_tr/turkey/home.html	40.965	29.27199
 BP	Yakacık Caddesi 19 Fatih Mahallesi, Sancaktepe, İstanbul	gas station	+902165614613	https://www.bp.com/tr_tr/turkey/home.html	40.96949	29.22017
 BP	Kayışdağı Cd. No:147, Ataşehir	gas station	+902164207702	https://www.bp.com/tr_tr/turkey/home.html	40.97944	29.12736
@@ -911,12 +968,14 @@ BP	Alemdağ Caddesi 561A, Ümraniye	gas station	+902165270745	https://www.bp.com
 BP	Fetih Sokak 27, Ümraniye	gas station	+902164465858	http://www.bp.com/	41.0079	29.18078
 BP	Ankara Cd No:56, Sancaktepe	gas station	+902166215136	https://www.bp.com/tr_tr/turkey/home.html	41.00976	29.21083
 BP	Ankara Caddesi 57, Sancaktepe	gas station	+902166215136	https://www.bp.com/tr_tr/turkey/home.html	41.00967	29.21084
+Bpet-Cansoy Petrol	Çekmeköy	gas station			41.02173	29.21528
 BP	Adnan Menderes Caddesi 18, Çekmeköy	gas station	+902164296724	https://www.bp.com/tr_tr/turkey/home.html	41.02478	29.2257
 BP	Bursa Eskişehir Yolu, İnegöl	gas station	+902247234064	https://www.bp.com/tr_tr/turkey/home.html	40.06098	29.58042
 BP	19. Mobilya Sokak 1/1, İnegöl	gas station	+902247185338	http://www.bp.com	40.07396	29.53513
 BP	Kalender Caddesi 7, İnegöl	gas station	+902247151630	https://www.bp.com/tr_tr/turkey/home.html	40.07784	29.52151
 BP	Orhaniye Mahallesi Yenisehir Yolu No:43, İnegöl	gas station	+902247135932	https://www.bp.com/tr_tr/turkey/home.html	40.0911	29.51571
 BP	Bursa Eskişehir Yolu 38, İnegöl	fueling station	+902247141882	https://www.bp.com/tr_tr/turkey.html	40.10307	29.46965
+BP - Mobipa Petrol	Eskişehir-Bursa Karayolu, İnegöl	gas station	+905327138674		40.11171	29.45705
 BPN Ödeme Kuruluşu A.Ş.	Kurtul Sokak 2, Bilecik	financial service	+902282126456	http://www.bpn.com.tr/	40.1433	29.97994
 Bp	Küçük Sanayi 2. Sokak 8, Bilecik	gas station	+905326243213	https://www.bp.com/tr_tr/turkey/home.html	40.29181	30.0317
 BP	YENISEHIR-BILECIK KARAYOLU 3.KM, Buldan, Denizli	fueling station	+902247722525	http://www.bp.com	40.28542	29.65489
@@ -942,11 +1001,13 @@ BPN Ödeme Kuruluşu A.Ş.	Baysal Sokak 6, Bolu	financial service	+903742221700	
 BP	Mehmet Akif Ersoy Blv. No:38/1, Bolu	gas station	+908002110229	https://www.bp.com/tr_tr/turkey/home.html	40.73037	31.58844
 BP	Düzce Tel, Stadyum Caddesi 6, Bolu	gas station	+903742534924	https://www.bp.com/tr_tr/turkey/home.html	40.72875	31.55201
 BP	Bolu Düzce Yolu No:80	gas station	+908002110229	http://www.bp.com/	40.72943	31.54376
+BP Mimarlık	Ali Rıza Tekemen Caddesi 14, Bolu	design service			40.72788	31.60003
 BP	Selen Sokak 14, Bolu	gas station	+903742151030	https://www.bp.com/tr_tr/turkey/home.html	40.72768	31.61046
 BP	Ada Cd. No:147, Akyazı	gas station	+902644181555	https://www.bp.com/tr_tr/turkey/home.html	40.69372	30.62031
 BP Residence	Malazgirt 1071. Cd. No:3, Etimesgut, Ankara	historic site	+905362862604		39.98168	32.65523
 BP	DR TEVFIK SAGLAM CAD  ETLIK NO:143/A-B, Ankara	fueling station	+903123214808	http://www.bp.com	39.98209	32.83522
 BP	Haliç Caddesi 32, Keçiören	gas station	+903123612020	http://www.bp.com/	39.97471	32.86127
+Bp	1354. Cadde 99, Yenimahalle	gas station	+903123943204	https://www.bp.com/tr_tr/turkey/home.html	39.9909	32.75359
 BP	Fatih Sultan Mehmet Bulvarı 493, Etimesgut	gas station	+903122810016	https://www.bp.com/tr_tr/turkey/home.html	39.98736	32.65568
 BP	SUSUZ MAH. FATIH SULTAN MEHMET BULVARI NO:246, Bucak, Ankara	fueling station	+903122804417	http://www.bp.com	39.98391	32.659
 BP	1341. Cadde 120, Yenimahalle	gas station	+903123943274	https://www.bp.com/tr_tr/turkey/home.html	39.99966	32.75728
@@ -958,7 +1019,7 @@ BP	Özal Bulvarı, Pursaklar	gas station	+903123282861	https://www.bp.com/tr_tr/
 BP	Ayaş Ankara Yolu Bulvarı 104, Sincan	gas station	+903125026060		40.01417	32.52013
 BP	Anadolu Bulvarı 191, Yenimahalle	gas station	+903122234880	https://www.bp.com/tr_tr/turkey/home.html	40.01061	32.77483
 BP	Fatih Sultan Mehmet Bulvarı 422, Kahramankazan	gas station	+903128154191	https://www.bp.com/tr_tr/turkey/home.html	40.07855	32.61306
-BP	Ankara Bolu Yolu No:422, Kahramankazan, 06	gas station	+903128154191	https://www.bp.com/tr_tr/turkey/home.html	40.07868	32.6128
+BP	Ankara Bolu Yolu No:422, Kahramankazan	gas station	+903128154191	https://www.bp.com/tr_tr/turkey/home.html	40.07868	32.6128
 BP	Özal Bulvarı 383, ANKARA	fueling station	+903123998686	https://www.bp.com/tr_tr/turkey/home.html	40.07966	32.96498
 BP	Özal Bulvarı, Pursaklar	gas station	+903123998686	https://www.bp.com/tr_tr/turkey/home.html	40.07216	32.94287
 BP	Fatih Sultan Mehmet Bulvarı 902, Kahramankazan	gas station	+903128140174	https://www.bp.com/tr_tr/turkey/home.html	40.19112	32.69122
@@ -975,14 +1036,16 @@ BP	Karayolu Sokak 5, İzmit	gas station	+902622260545	http://www.bp.com	40.76445
 BP	Demokrasi Bulvarı 2, İzmit	gas station	+902623113410	https://www.bp.com/tr_tr/turkey.html	40.7672	29.9682
 Bp	Tem Otoyolu Tütünçiftlik Mevki 76Km, Körfez	gas station	+902625278562	http://www.bp.com	40.77064	29.79808
 BPN Ödeme Kuruluşu A.Ş.	Çakır Sokak 4, Adapazarı	financial service	+905366552075	http://www.bpn.com.tr/	40.77287	30.39468
+BPN Ödeme Kuruluşu A.Ş.	Sait Faik Sokak 3, Adapazarı	financial service	+905378233813	http://www.bpn.com.tr/	40.77409	30.40011
 BPN Ödeme Kuruluşu A.Ş.	Karaosman Sokak 2A, Adapazarı	financial service	+902642810280	http://www.bpn.com.tr/	40.77571	30.40261
 BPN Ödeme Kuruluşu A.Ş.	Kavaklar Caddesi 11, Adapazarı	financial service	+902642713400	http://www.bpn.com.tr/	40.77782	30.40393
-BP	İstanbul Cd. No:155, Gebze, 41	gas station	+18009829337	https://www.bp.com/tr_tr/turkey/home.html	40.79521	29.43369
+BP	İstanbul Cd. No:155, Gebze	gas station	+18009829337	https://www.bp.com/tr_tr/turkey/home.html	40.79521	29.43369
 BP Artut Enerji	Dilovası	manufacturer			40.80637	29.5576
 BP	Atatürk Bulvarı 2, Gebze	gas station	+902627514220	https://www.bp.com/tr_tr/turkey/home.html	40.84121	29.43362
 BP	Karayolu Cd., Körfez	gas station	+905326336946	https://www.bp.com/tr_tr/turkey/home.html	40.7791	29.66365
 BP Naipoğlu Petrol	Yeşilova Caddesi 66, İzmit	automotive service	+902623214161		40.78952	29.97232
 BP	Turan Güneş Caddesi 707, İzmit	gas station	+902623222708	https://www.bp.com/tr_tr/turkey/home.html	40.78869	29.97243
+Bpet	Şile	gas station			41.16793	29.56125
 BP	Şile Yolu 298	gas station	+902167115630	https://www.bp.com/tr_tr/turkey/home.html	41.16109	29.59051
 BP	Ankara Cd. No:124/A, Karasu	gas station	+908002110229	https://www.bp.com/tr_tr/turkey/home.html	41.09552	30.71544
 BP	Adapazarı Karasu Yolu 17, Ferizli, Sakarya	fueling station	+902647281151	https://www.bp.com/tr_tr/turkey.html	40.98403	30.54413
@@ -996,12 +1059,14 @@ BP	Fettah Sokak 9, Düzce	gas station	+903745241220	https://www.bp.com/tr_tr/tur
 BPN Ödeme Kuruluşu A.Ş.	İstanbul Caddesi 94, Düzce	financial service	+903805246766	http://www.bpn.com.tr/	40.83963	31.15838
 BPN Ödeme Kuruluşu A.Ş.	Atatürk Caddesi 1, Yığılca	financial service	+903806514390	http://www.bpn.com.tr/	40.96039	31.44356
 BP	Eregli Cd. 163/1, Akçakoca, Düzce	fueling station	+903806188212	https://www.bp.com/tr_tr/turkey/home.html	41.08682	31.17785
+Bp Balcılar Benzin Istasyonu	Akçakoca	community and government			41.08614	31.17719
+BPet Dağlar Köyü	Ereğli Akçakoca Yolu	gas station			41.24035	31.40519
 BP	Evim Ereğli, Erdemir Caddesi 54	gas station	+903723223804	https://www.bp.com/tr_tr/turkey/home.html	41.26909	31.43747
 BPN Ödeme Kuruluşu A.Ş.	Erdemir Caddesi 211D, Ereğli	financial service	+903723100505	http://www.bpn.com.tr/	41.27486	31.43416
 BP	Carsi Meydani 11, Zonguldak	fueling station	+903726159188	http://www.bp.com	41.40838	32.08889
 BP	Zonguldak Çaycuma Yolu 29	gas station	+903726152725	https://www.bp.com/tr_tr/turkey/home.html	41.3572	32.0133
-BP	Şehit Ateşe Reşat Bulvarı 18, KARABUK, Karabük	fueling station	+903704243880	https://www.bp.com/tr_tr/turkey/home.html	41.21254	32.64655
-BP	Karabük Zonguldak Yolu, KARABUK	fueling station	+903704454200	http://www.bp.com	41.16681	32.57261
+BP	Şehit Ateşe Reşat Bulvarı 18, KARABUK	fueling station	+903704243880	https://www.bp.com/tr_tr/turkey/home.html	41.21254	32.64655
+BP	Karabük Zonguldak Yolu	fueling station	+903704454200	http://www.bp.com	41.16681	32.57261
 BP	Kastamonu Karabük Yolu	fueling station	+903662128696	https://www.bp.com/tr_tr/turkey/home.html	41.36314	33.71731
 BP	20. Sk. 46, Kastamonu	gas station	+903662121043	https://www.bp.com/tr_tr/turkey/home.html	41.39489	33.7806
 BP	Hoca Ahmet Yesevi Caddesi 1, Tosya	gas station	+903663132937	https://www.bp.com/tr_tr/turkey/home.html	41.00764	34.0575
@@ -1014,6 +1079,7 @@ Bp Petrol Ofisi	Bartın	gas station			41.62382	32.31138
 BP	107. Cadde 9, Bartın	gas station	+903782271267	https://www.bp.com/tr_tr/turkey.html	41.63735	32.32551
 BPS Biyopsikososyal Sağlıklı Yaşam Merkezi	Dolma Sokak 5, Sinop	medical service			42.02548	35.14788
 BPN Ödeme Kuruluşu A.Ş.	GELİNCİK MAH ORDU CAD DALYAN SITESI, Sinop	financial service	+903682612526	http://www.bpn.com.tr/	42.01561	35.12552
+BPN Ödeme Kuruluşu A.Ş.	A ÇAYIRCIK KÖYÜ KÖY, Taşköprü	financial service	+903664171457	http://www.bpn.com.tr/	41.51106	34.21529
 BP	Kastamonu İnebolu Yolu	gas station	+903662155101	https://www.bp.com/tr_tr/turkey/home.html	41.43515	33.79772
 bp	Bulvari, D030 Adnan Menderes, Boyabat Havza Yolu No:89	gas station	+903683154848	https://www.bp.com/tr_tr/turkey/home.html	41.46371	34.79126
 BPN Ödeme Kuruluşu A.Ş.	1. Sokak 17, Samandağ	financial service	+903265127898	http://www.bpn.com.tr/	36.18674	35.93697
@@ -1056,12 +1122,14 @@ BPN Ödeme Kuruluşu A.Ş.	Kumbaracıbaşı Sokak 11B, Melikgazi	financial servi
 BPN Ödeme Kuruluşu A.Ş.	Mevlevi Caddesi 20, Melikgazi	financial service	+903522210656	http://www.bpn.com.tr/	38.72003	35.48935
 BP	Kocasinan Bulvarı 140	gas station	+903522319292	https://www.bp.com/tr_tr/turkey/home.html	38.73141	35.48665
 BP	SEYITGAZI MAH. MUSTAFA KEMAL PASA BULVARI, kayseri	fueling station	+903522226196	http://www.bp.com	38.70728	35.50447
+BPM Production	Şimşek Apt, Atlas Cd. Şimşek Apt 28/A, Kocasinan	media service	+905061876770	http://www.bpmproduction.net/	38.74733	35.50936
 BP	Kocasinan Blv. No:146	gas station	+905350837748	https://www.bp.com/tr_tr/turkey/home.html	38.73998	35.51417
 BP	İstanbul Samsun Yolu 25, Merzifon, Amasya	fueling station	+903585133355	https://www.bp.com/tr_tr/turkey/home.html	40.86297	35.43939
 BP	Samsun Karayolu 3.Km, Merzifon, Amasya	fueling station	+903585131192	http://www.bp.com	40.87064	35.50069
 BP	Tokat Amasya Yolu 61/A	gas station	+903582300010	https://www.bp.com/tr_tr/turkey/home.html	40.56803	35.78778
 bp	Sivas Blv. No:340, Kocasinan	gas station	+903522414242	https://www.bp.com/tr_tr/turkey/home.html	38.75984	35.56237
 BP	Papatya Caddesi 24, Talas	gas station	+905321002675	https://www.bp.com/tr_tr/turkey/home.html	38.71412	35.56177
+BPC Powder Coating	8. Cadde 2, Melikgazi	b2b industrial and machine service	+903523212222	https://bpc.com.tr/	38.70201	35.61921
 BPN Ödeme Kuruluşu A.Ş.	Mithat Paşa Caddesi 41A, İskenderun	financial service	+903266146140	http://www.bpn.com.tr/	36.5882	36.16618
 BP	Eyüp Sultan Caddesi 116B, İskenderun	gas station	+903266154615	https://www.bp.com/tr_tr/turkey/home.html	36.56907	36.15079
 BP	Eylül Caddesi 12 Cumhuriyet Mahallesi MEMO RESTAURANT BITISIGI 1569, İskenderun, Hatay	gas station	+903266185401	https://map.bp.com/tr-TR/TR/petrol-istasyonu/hatay/sevre/1017957805	36.56722	36.15693
@@ -1078,6 +1146,7 @@ BPN Ödeme Kuruluşu A.Ş.	1. Sokak 28, Antakya	financial service	+905394561111	
 BPN Ödeme Kuruluşu A.Ş.	İnönü Bulvarı 146B, Antakya	financial service	+905398550676	http://www.bpn.com.tr/	36.22178	36.15323
 BPN Ödeme Kuruluşu A.Ş.	75. Yıl Bulvarı 21A, Antakya	financial service	+903262215666	http://www.bpn.com.tr/	36.22292	36.15654
 BPN Ödeme Kuruluşu A.Ş.	43. Sokak 1, Antakya	financial service	+905382182938	http://www.bpn.com.tr/	36.22147	36.15759
+BPN Ödeme Kuruluşu A.Ş.	Şht. Osman Durmaz Caddesi 5E, Antakya	financial service	+903262250065	http://www.bpn.com.tr/	36.20986	36.16146
 BPN Ödeme Kuruluşu A.Ş.	Yüzbaşı Asım Caddesi 13B, Antakya	financial service	+905312314125	http://www.bpn.com.tr/	36.21376	36.1594
 BP	Yavuz Sultan Selim Cd. No:21, Antakya	gas station	+908002110229	https://www.bp.com/tr_tr/turkey/home.html	36.20891	36.16559
 BPN Ödeme Kuruluşu A.Ş.	Anıtlar 1. Sokak 9B, Antakya	financial service	+903262252254	http://www.bpn.com.tr/	36.22206	36.17094
@@ -1099,7 +1168,9 @@ BP	OSMANIYE BULVARI	fueling station	+903228146502	http://www.bp.com	37.07365	36.
 BPN Ödeme Kuruluşu A.Ş.	5049. Sokak 15, Osmaniye	financial service	+905455624881	http://www.bpn.com.tr/	37.07735	36.2561
 BP	Musa Şahin Bulvarı 250, Osmaniye	gas station	+903288141108	https://www.bp.com/tr_tr/turkey/home.html	37.07659	36.25182
 BP	Şht. Mehmet Eroğlu Cd. Sebat İş Hanı No:30, Osmaniye	gas station	+903288141602	https://www.bp.com/tr_tr/turkey/home.html	37.07607	36.25251
+BPN Ödeme Kuruluşu A.Ş.	Abidin Ağa Caddesi 8, Kilis	financial service	+903488139946	http://www.bpn.com.tr/	36.71876	37.11932
 BP	Mercidabık Caddesi 245 Sehitsakip Mahallesi, Kilis	gas station	+903488138590	https://map.bp.com/tr-TR/TR/petrol-istasyonu/kilis/kilis/263291317	36.71412	37.12523
+BPN Ödeme Kuruluşu A.Ş.	Murtaza Caddesi 9, Kilis	financial service	+903488132587	http://www.bpn.com.tr/	36.71682	37.11407
 BPN Ödeme Kuruluşu A.Ş.	Cumhuriyet Caddesi 94, Kilis	financial service	+905436981515	http://www.bpn.com.tr/	36.71662	37.11589
 BPN Ödeme Kuruluşu A.Ş.	İslahiye Yolu Küme Evler 3, Kilis	financial service	+903488141141	http://www.bpn.com.tr/	36.72193	37.107
 BPN Ödeme Kuruluşu A.Ş.	Üniversite Bulvarı 307A, Şahinbey	financial service	+905532912080	http://www.bpn.com.tr/	37.04407	37.32577
@@ -1126,6 +1197,7 @@ BP	Recep Tayyip Erdoğan Bulvarı 1, Dulkadiroğlu	gas station	+903442361666	htt
 BP Kazım Sezal Petrol	Rafet Efendi Cd., Dulkadiroğlu	gas station	+908002110229		37.57182	36.94208
 BP	Gazi Mustafa Kemal Bulvarı 46, Onikişubat	gas station	+903442354045	https://www.bp.com/tr_tr/turkey/home.html	37.55801	36.92222
 BPN Ödeme Kuruluşu A.Ş.	24. Sokak, Andırın	financial service	+903442242300	http://www.bpn.com.tr/	37.57544	36.92305
+BPN Ödeme Kuruluşu A.Ş.	Atatürk Bulvarı 20C, Onikişubat	financial service	+905346182321	http://www.bpn.com.tr/	37.56429	36.89497
 Bp	Recep Tayyip Erdoğan Blv, Dulkadiroğlu	gas station	+903442360935	https://www.bp.com/tr_tr/turkey/home.html	37.54279	36.97215
 BP	PAFTA:167.ADA:1203.PARSEL:50) AYDINLAR M. DURDU YETKIN SEKERCI C. NO:3, Gaziantep	fueling station	+903422382885	http://www.bp.com	37.2448	37.0452
 BPN Ödeme Kuruluşu A.Ş.	Kürşat Tüzmen Bulvarı 7, Şehitkamil	financial service	+903423380404	http://www.bpn.com.tr/	37.07381	37.33806
@@ -1150,7 +1222,7 @@ BP	Gaziantep Şanlıurfa Yolu, Nizip	fueling station	+903422152460	https://www.b
 BPN Ödeme Kuruluşu A.Ş.	Menderes Caddesi 15, Bozova	financial service	+904147173434	http://www.bpn.com.tr/	37.38249	38.34204
 BP Sade Petrol Merkez	Recep Tayyip Erdoğan Blv. no:290, Haliliye	gas station	+904143130553	http://www.bp.com	37.16181	38.84519
 BP	Konuklu Mah. 15, Haliliye	gas station	+904142731111	https://www.bp.com/tr_tr/turkey/home.html	37.1357	38.82196
-BP	Şanlıurfa Diyarbakır Yolu, SANLIURFA	fueling station	+904143478686	https://www.bp.com/tr_tr/turkey/home.html	37.19197	38.79613
+BP	Şanlıurfa Diyarbakır Yolu	fueling station	+904143478686	https://www.bp.com/tr_tr/turkey/home.html	37.19197	38.79613
 Bp Çavuş Petrol	Karaköprü	gas station			37.19355	38.80219
 BPN Ödeme Kuruluşu A.Ş.	Şehit Nusret Caddesi 17A, Haliliye	financial service	+904143141588	http://www.bpn.com.tr/	37.16013	38.78914
 BPN Ödeme Kuruluşu A.Ş.	1211. Sokak 25, Eyyübiye	financial service	+905437722687	http://www.bpn.com.tr/	37.149	38.78963
@@ -1160,7 +1232,7 @@ BPN Ödeme Kuruluşu A.Ş.	İbrahim Gündoğan Cadde 20B, Akçakale	financial se
 Bpet Eragaz Hadi Diken Petrol LPG Ve Akaryakıt Istasyonu		gas station	+905426000076	http://hotmail.com/	37.22575	39.63589
 BP	Şanlıurfa Mardin Yolu 34, Viranşehir	gas station	+904145113630	https://www.bp.com/tr_tr/turkey/home.html	37.22773	39.76736
 BP	Şanlıurfa Mardin Yolu 44/1, Viranşehir	gas station	+904145113630	https://www.bp.com/tr_tr/turkey/home.html	37.22653	39.74372
-BP	PEYAS MAH.3.CAD. DIYARBAKIR NO:4, Diyarbakır	fueling station	+904122909290	http://www.bp.com	37.54	40.08
+BP	PEYAS MAH.3.CAD. DIYARBAKIR NO:4	fueling station	+904122909290	http://www.bp.com	37.54	40.08
 BPN Ödeme Kuruluşu A.Ş.	129. Sokak 4, Ceylanpınar	financial service	+905427304378	http://www.bpn.com.tr/	36.84601	40.05231
 BP	Atatürk Bulvarı 3, Gölbaşı	gas station	+904167820047	https://www.bp.com/tr_tr/turkey.html	37.78476	37.64432
 BPN Ödeme Kuruluşu A.Ş.	Mustafa Kemal Caddesi 106, Kahta	financial service	+905434333676	http://www.bpn.com.tr/	37.78644	38.62025
@@ -1171,6 +1243,7 @@ BPN Ödeme Kuruluşu A.Ş.	TEPE MAH D BAKIR CAD NO 31 A, Çermik	financial servi
 Bp	Ahmet Arif Cd. 4, Kayapınar	gas station	+904122909290	https://www.bp.com/tr_tr/turkey/home.html	37.94394	40.18517
 BP	Elazığ Cd., Yenişehir	gas station	+904122622565	https://www.bp.com/tr_tr/turkey.html	37.94257	40.20213
 BP Örenkuyu Petrol	Elazığ Cd., Kayapınar	gas station			37.99386	40.13286
+BPet	Elazığ Blv, Bağlar	gas station	+908005313333	http://www.polatpetrol.com/	37.93553	40.20942
 BP	Urfa Blv No:104, Bağlar	gas station	+904122512223	https://www.bp.com/tr_tr/turkey/home.html	37.92656	40.16649
 BP	Mahabad Bulvarı 100, Kayapınar	gas station	+905336783012	https://www.bp.com/tr_tr/turkey/home.html	37.92342	40.14927
 BPN Ödeme Kuruluşu A.Ş.	Gevran Caddesi 3C, Yenişehir	financial service	+904122287734	http://www.bpn.com.tr/	37.9203	40.21887
@@ -1181,20 +1254,24 @@ BP	Kayseri Sivas Yolu, Şarkışla	gas station	+903465121023	https://www.bp.com/
 BPN Ödeme Kuruluşu A.Ş.	Atatürk Caddesi 1, Yıldızeli	financial service	+903467513744	http://www.bpn.com.tr/	39.86662	36.60148
 BPN Ödeme Kuruluşu A.Ş.	Gazi Osman Paşa Bulvarı 158, Tokat	financial service	+903562144455	http://www.bpn.com.tr/	40.3135	36.55387
 BP	Muhsin Yazıcıoğlu Blv. No:21, Sivas	gas station	+903462273525	https://www.bp.com/tr_tr/turkey/home.html	39.73693	36.99746
+BP Deveci Petrol Ürünleri SAN LTD ŞTİ	SİVAS		+903462273525		39.7502	37.01744
 BPN Ödeme Kuruluşu A.Ş.	Hikmet Işık Caddesi 12, Sivas	financial service	+903462252193	http://www.bpn.com.tr/	39.75148	37.01656
 BP	Sivas	gas station	+903462150994	https://www.bp.com/tr_tr/turkey/home.html	39.72313	36.98744
 BP	Kayseri Sivas Yolu No:65, Sivas Merkez	gas station	+908002110229	https://www.bp.com/tr_tr/turkey/home.html	39.65859	37.00924
+BPet-Pektaş	Hekimhan Malatya Yolu	gas station			38.59444	38.19064
 BP	Malatya Keban Yolu 10, Yeşilyurt	gas station	+904222385310	https://www.bp.com/tr_tr/turkey/home.html	38.34456	38.23424
 BP	Mihenk Caddesi 49, Yeşilyurt	gas station	+904223255700	https://www.bp.com/tr_tr/turkey/home.html	38.33906	38.26598
 BPN Ödeme Kuruluşu A.Ş.	Buhara Bulvarı 155C, Battalgazi	financial service	+905050889900	http://www.bpn.com.tr/	38.35165	38.31752
 BPN Ödeme Kuruluşu A.Ş.	Menevşe Sokak 17, Yeşilyurt	financial service	+904223253944	http://www.bpn.com.tr/	38.34939	38.31981
 BPN Ödeme Kuruluşu A.Ş.	Fuzuli Caddesi 41E, Battalgazi	financial service	+905378875772	http://www.bpn.com.tr/	38.34583	38.32142
 BP	Tokat Amasya Yolu 480-480B	gas station	+903562289500	https://www.bp.com/tr_tr/turkey/home.html	40.33439	36.46993
+Bp Petrol	Tokat	community and government			40.3359	36.50525
 BP	VALI ZEKAI GUEMUESDIS BULVARI NO 34, Tokat	fueling station	+903562320777	http://www.bp.com	40.33306	36.53055
 BP	Vahit Selçuk Cd. 37, Erbaa, Tokat	fueling station	+903567151005	https://www.bp.com/tr_tr/turkey.html	40.68075	36.57147
 BPN Ödeme Kuruluşu A.Ş.	Kirazlık Sokak 1, Terme	financial service	+3628344477	http://www.bpn.com.tr/	41.19009	36.70592
 BP	Aşağıturgutlu 64, Çarşamba	gas station	+903628542580	https://www.bp.com/tr_tr/turkey/home.html	41.21902	36.63648
 Bpet	Çarşamba	gas station			41.21231	36.76388
+BPet Yenidoğan Mh.	Kızılcalı Sk., Samsun	gas station	+903628762437		41.19338	36.97093
 BP	Fatsa Korgan Yolu	gas station	+904524235075	https://www.bp.com/tr_tr/turkey/home.html	41.02102	37.47686
 BP	Ordu Giresun Yolu 13, Bulancak	gas station	+904543540022	https://www.bp.com/tr_tr/turkey/home.html	40.93621	38.29366
 BPN Ödeme Kuruluşu A.Ş.	Fatih Caddesi 3C, Altınordu	financial service	+904522253667	http://www.bpn.com.tr/	40.98561	37.87925
@@ -1230,6 +1307,7 @@ BP	CUMHURIYET MAH.SAHIL CADDESI, Trabzon, Kocaeli	fueling station	+904628713067	
 BPN Ödeme Kuruluşu A.Ş.	İnönü Caddesi 95, Akçaabat	financial service	+904622283030	http://www.bpn.com.tr/	41.03319	39.55927
 BPN Ödeme Kuruluşu A.Ş.	DEĞİRMENDERE RİZE CADDESİ NO 31 X, Ortahisar	financial service	+904623256423	http://www.bpn.com.tr/	40.99172	39.79258
 BPN Ödeme Kuruluşu A.Ş.	DEĞİRMENDERE RİZE CADDESİ NO 31 X, Ortahisar	financial service	+904623256423	http://www.bpn.com.tr/	40.9921	39.78809
+Bplus Datacenter	Hasan Saka Cd. No:29A, Ortahisar	professional service	+904622232591	http://www.bplus.com.tr/	41.00275	39.70285
 BP	Trabzon-Giresun Yolu 125, Akçaabat	gas station	+904623253800		41.0008	39.73894
 BPN Ödeme Kuruluşu A.Ş.	Çömlekçi Caddesi 58, Ortahisar	financial service	+904623210116	http://www.bpn.com.tr/	41.00345	39.73432
 BPN Ödeme Kuruluşu A.Ş.	Taksim Caddesi 9, Ortahisar	financial service	+904628000111	http://www.bpn.com.tr/	41.00221	39.7199
@@ -1246,6 +1324,7 @@ BPN Ödeme Kuruluşu A.Ş.	Yelkenci Yolu Sokak 4, Bafra	financial service	+90362
 BP	ENGIZ MAH.ATATURK BULVARI NO:88, Carsibasi, Sivas	fueling station	+905322955914	http://www.bp.com	41.48717	36.09042
 BPN Ödeme Kuruluşu A.Ş.	İsmet İnönü Bulvarı 252, Atakum	financial service	+905364083384	http://www.bpn.com.tr/	41.33483	36.26257
 BP	Adnan Menderes Blv. No:143, Atakum	gas station	+903624370188	https://www.bp.com/tr_tr/turkey/home.html	41.33091	36.29025
+BPN Ödeme Kuruluşu A.Ş.	Talimhane Caddesi 60, İlkadım	financial service	+905388355358	http://www.bpn.com.tr/	41.28519	36.33334
 BPN Ödeme Kuruluşu A.Ş.	Kaptanağa Sokak 18, İlkadım	financial service	+903624354272	http://www.bpn.com.tr/	41.29037	36.33251
 BP	Dikmen Sokak 6, İlkadım	gas station	+903624472706	https://www.bp.com/tr_tr/turkey/home.html	41.30079	36.33121
 BPN Ödeme Kuruluşu A.Ş.	Hürriyet Sokak 19, İlkadım	financial service	+905537515000	http://www.bpn.com.tr/	41.28747	36.33543
@@ -1265,6 +1344,7 @@ BPN Ödeme Kuruluşu A.Ş.	Turgut Özal Bulvarı 235c, Batman	financial service	
 BP	Turgut Özal Bulvarı 272, Batman	fueling station	+904882131222	http://www.bp.com	37.89908	41.1313
 Bpet Alphan Petrol	Otopriz, Tpao Bulvarı 86, Batman	travel and transportation			37.90578	41.12459
 BP	Türkiye Petrolleri A. O. Blv. 540, Batman	gas station	+904882127370	https://www.bp.com/tr_tr/turkey/home.html	37.88455	41.16038
+Bpet Ozayhan Petrol	Pir Sultan Blv. No:83, Batman	gas station	+904882143964		37.8902	41.15111
 BPN Ödeme Kuruluşu A.Ş.	Atatürk Bulvarı 60A, Batman	financial service	+905535269898	http://www.bpn.com.tr/	37.88147	41.12754
 BPET PERAKENDE AKARYAKIT	CUMHURİYET MAHALLESİ AHMET ARİF BULVARI NO:72 ( ADA:365, PAFTA:20K-3B, PARSEL:18, 7, 6) MERKEZ/BATMAN	gas station		https://www.bpet.com.tr/en/bayi/381/	37.8855	41.13722
 BPN Ödeme Kuruluşu A.Ş.	Raman Caddesi 3, Batman	financial service	+905322627282	http://www.bpn.com.tr/	37.87965	41.12271
@@ -1294,7 +1374,7 @@ BPN Ödeme Kuruluşu A.Ş.	İnönü Caddesi 5, Artvin	financial service	+9046681
 BP	Ahmet Arslan Cad No:77, Kars	gas station	+905386094414	https://www.bp.com/tr_tr/turkey/home.html	40.58072	43.07158
 Bp	Resul Yıldız Cd., Kars	gas station	+904742231254	https://www.bp.com/tr_tr/on-the-road/turkey.html	40.60342	43.09476
 BP	Narinkale Caddesi 178, Kağızman	gas station	+904743517810	https://www.bp.com/tr_tr/turkey/home.html	40.14651	43.12323
-BP	IGDIR-TUZLUCA DEVLET YOLU ÜZERI KÜLLÜK KÖYÜ, Iğdır	fueling station	+905321636067	http://www.bp.com	39.93559	44.01179
+BP	IGDIR-TUZLUCA DEVLET YOLU ÜZERI KÜLLÜK KÖYÜ	fueling station	+905321636067	http://www.bp.com	39.93559	44.01179
 BPN Ödeme Kuruluşu A.Ş.	Yenipazar Küme Evler 2, Çayeli	financial service	+904645505053	http://www.bpn.com.tr/	41.08905	40.72517
 BPN Ödeme Kuruluşu A.Ş.	Atatürk Caddesi 17, Ardeşen	financial service	+904647153241	http://www.bpn.com.tr/	41.19332	40.99588
 BPN Ödeme Kuruluşu A.Ş.	HOŞDERE KÖYÜ, Rize	financial service	+904647524223	http://www.bpn.com.tr/	41.1831	40.97543

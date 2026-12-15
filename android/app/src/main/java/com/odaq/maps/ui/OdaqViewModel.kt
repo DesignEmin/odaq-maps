@@ -1,0 +1,1130 @@
+package com.odaq.maps.ui
+
+import android.app.Application
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.odaq.maps.OdaqMapsApplication
+import com.odaq.maps.data.local.FavoriteRouteEntity
+import com.odaq.maps.data.local.LocationHistoryEntity
+import com.odaq.maps.data.local.RecentSearchEntity
+import com.odaq.maps.data.local.SavedPlaceEntity
+import com.odaq.maps.data.local.TripStatEntity
+import com.odaq.maps.data.model.AppLanguage
+import com.odaq.maps.data.model.AppUpdateInfo
+import com.odaq.maps.data.model.GeoPoint
+import com.odaq.maps.data.model.MapLayerType
+import com.odaq.maps.data.model.MapThemeMode
+import com.odaq.maps.data.model.NavigationRoute
+import com.odaq.maps.data.model.OfflineRegionSpec
+import com.odaq.maps.data.model.OfflineRegionStatus
+import com.odaq.maps.data.model.PlaceResult
+import com.odaq.maps.data.model.PoiCategory
+import com.odaq.maps.data.model.RouteManeuver
+import com.odaq.maps.data.model.RouteOptions
+import com.odaq.maps.data.model.TrafficState
+import com.odaq.maps.data.model.TransportMode
+import com.odaq.maps.map.OdaqMapStyleBuilder
+import com.odaq.maps.navigation.GpsFix
+import com.odaq.maps.navigation.NavigationForegroundService
+import com.odaq.maps.update.UpdateCheckResult
+import com.odaq.maps.update.UpdateInstallResult
+import com.odaq.maps.util.GeoMath
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.util.Locale
+
+enum class MainSheetMode {
+    EXPLORE,
+    SEARCH,
+    PLACE_DETAIL,
+    ROUTE_PREVIEW,
+    ACTIVE_NAV,
+    OFFLINE_MAPS,
+    SETTINGS,
+    SAVED_HUB
+}
+
+data class ActiveNavState(
+    val route: NavigationRoute,
+    val currentManeuverIndex: Int = 0,
+    val distanceToNextManeuverMeters: Double = 0.0,
+    val remainingDistanceMeters: Double = route.distanceMeters,
+    val remainingDurationSeconds: Double = route.durationSeconds,
+    val currentSpeedKmh: Int = 0,
+    val speedLimitKmh: Int? = null,
+    val isSpeedExceeded: Boolean = false,
+    val isRecalculating: Boolean = false,
+    val hasArrived: Boolean = false,
+    val followCamera: Boolean = true,
+    val tripStartTimeMs: Long = System.currentTimeMillis(),
+    val maxSpeedKmh: Float = 0f,
+    val traveledMeters: Double = 0.0
+) {
+    val currentManeuver: RouteManeuver?
+        get() = route.maneuvers.getOrNull(currentManeuverIndex)
+    val nextManeuver: RouteManeuver?
+        get() = route.maneuvers.getOrNull(currentManeuverIndex + 1)
+}
+
+data class CameraCommand(
+    val lat: Double,
+    val lon: Double,
+    val zoom: Double = 15.5,
+    val tilt: Double = 45.0,
+    val bearing: Double = 0.0,
+    val nonce: Long = System.nanoTime()
+)
+
+data class OdaqUiState(
+    val language: AppLanguage = AppLanguage.TURKISH,
+    val themeMode: MapThemeMode = MapThemeMode.AUTO,
+    val mapLayer: MapLayerType = MapLayerType.VECTOR_3D,
+    val sheetMode: MainSheetMode = MainSheetMode.EXPLORE,
+    val isOnline: Boolean = true,
+    val hasLocationPermission: Boolean = false,
+    val gpsFix: GpsFix? = null,
+    val gpsSignalLost: Boolean = false,
+    val searchQuery: String = "",
+    val isSearching: Boolean = false,
+    val searchResults: List<PlaceResult> = emptyList(),
+    val activeCategory: PoiCategory? = null,
+    val selectedPlace: PlaceResult? = null,
+    val intermediateStops: List<PlaceResult> = emptyList(),
+    val routeOptions: RouteOptions = RouteOptions(),
+    val isRouting: Boolean = false,
+    val routes: List<NavigationRoute> = emptyList(),
+    val selectedRouteIndex: Int = 0,
+    val activeNav: ActiveNavState? = null,
+    val trafficState: TrafficState = TrafficState(),
+    val trafficOverlayEnabled: Boolean = true,
+    val voiceEnabled: Boolean = true,
+    val speedAlertsEnabled: Boolean = true,
+    val batterySaverEnabled: Boolean = false,
+    val locationHistoryEnabled: Boolean = false,
+    val tomTomApiKey: String = "",
+    val updateManifestUrl: String = "",
+    val updateStatusMessage: String? = null,
+    val availableUpdate: AppUpdateInfo? = null,
+    val updateDownloadProgress: Int? = null,
+    val cameraCommand: CameraCommand? = null,
+    val bannerMessage: String? = null
+) {
+    val selectedRoute: NavigationRoute?
+        get() = routes.getOrNull(selectedRouteIndex)
+}
+
+class OdaqViewModel(application: Application) : AndroidViewModel(application) {
+    private val app = application as OdaqMapsApplication
+    private val dao = app.database.dao()
+    private val prefs = app.prefs
+
+    private val _uiState = MutableStateFlow(
+        OdaqUiState(
+            language = prefs.language,
+            themeMode = prefs.themeMode,
+            mapLayer = prefs.mapLayer,
+            trafficOverlayEnabled = prefs.trafficOverlayEnabled,
+            voiceEnabled = prefs.voiceGuidanceEnabled,
+            speedAlertsEnabled = prefs.speedAlertEnabled,
+            batterySaverEnabled = prefs.batterySaverEnabled,
+            locationHistoryEnabled = prefs.locationHistoryEnabled,
+            tomTomApiKey = prefs.tomTomApiKey,
+            updateManifestUrl = prefs.updateManifestUrl,
+            routeOptions = RouteOptions(
+                avoidTolls = prefs.avoidTolls,
+                avoidHighways = prefs.avoidHighways,
+                avoidFerries = prefs.avoidFerries,
+                useLiveTraffic = prefs.trafficOverlayEnabled
+            )
+        )
+    )
+    val uiState: StateFlow<OdaqUiState> = _uiState.asStateFlow()
+
+    val savedPlaces: StateFlow<List<SavedPlaceEntity>> = dao.observeSavedPlaces()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val recentSearches: StateFlow<List<RecentSearchEntity>> = dao.observeRecentSearches()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val favoriteRoutes: StateFlow<List<FavoriteRouteEntity>> = dao.observeFavoriteRoutes()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val tripStats: StateFlow<List<TripStatEntity>> = dao.observeTripStats()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val locationHistory: StateFlow<List<LocationHistoryEntity>> = dao.observeLocationHistory()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val offlineRegions: StateFlow<List<OfflineRegionStatus>> = app.offlineMapManager.regionsState
+
+    private var searchJob: Job? = null
+    private var lastMapCenter = GeoPoint(39.92077, 32.85411) // Default: Ankara Kızılay, Türkiye
+    private var lastFixForHistory: GpsFix? = null
+    private var lastNavFix: GpsFix? = null
+    private var offRouteStrikeCount = 0
+    private var lastRerouteMs = 0L
+    private var lastTrafficCheckMs = 0L
+    private var announcedManeuverStage = mutableMapOf<Int, Int>()
+    private var lastSpeedWarningMs = 0L
+
+    private val connectivityManager =
+        application.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+
+    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) {
+            _uiState.update { it.copy(isOnline = true) }
+        }
+
+        override fun onLost(network: Network) {
+            _uiState.update { it.copy(isOnline = isCurrentlyOnline()) }
+        }
+    }
+
+    init {
+        _uiState.update { it.copy(isOnline = isCurrentlyOnline()) }
+        runCatching {
+            val req = NetworkRequest.Builder()
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .build()
+            connectivityManager.registerNetworkCallback(req, networkCallback)
+        }
+
+        // Observe GPS fixes
+        viewModelScope.launch {
+            app.locationTracker.currentFix.collect { fix ->
+                if (fix != null) {
+                    handleNewGpsFix(fix)
+                }
+            }
+        }
+        viewModelScope.launch {
+            app.locationTracker.gpsSignalLost.collect { lost ->
+                _uiState.update { it.copy(gpsSignalLost = lost) }
+                if (lost && _uiState.value.activeNav != null) {
+                    val msg = if (_uiState.value.language == AppLanguage.TURKISH)
+                        "GPS sinyali zayıfladı" else "GPS signal weakened"
+                    app.voiceNavigator.speak(msg, flush = false)
+                }
+            }
+        }
+    }
+
+    private fun isCurrentlyOnline(): Boolean {
+        val net = connectivityManager.activeNetwork ?: return false
+        val caps = connectivityManager.getNetworkCapabilities(net) ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }
+
+    fun onLocationPermissionResult(granted: Boolean) {
+        _uiState.update { it.copy(hasLocationPermission = granted) }
+        if (granted) {
+            app.locationTracker.start(
+                batterySaver = _uiState.value.batterySaverEnabled,
+                highFrequencyNav = _uiState.value.activeNav != null
+            )
+        }
+    }
+
+    fun onMapViewportChanged(center: GeoPoint, minLat: Double, minLon: Double, maxLat: Double, maxLon: Double) {
+        lastMapCenter = center
+        if (_uiState.value.trafficOverlayEnabled) {
+            val now = System.currentTimeMillis()
+            if (now - lastTrafficCheckMs > 12_000L) {
+                lastTrafficCheckMs = now
+                refreshTraffic(minLat, minLon, maxLat, maxLon)
+            }
+        }
+    }
+
+    fun refreshTraffic(minLat: Double, minLon: Double, maxLat: Double, maxLon: Double) {
+        viewModelScope.launch {
+            val state = app.trafficRepository.fetchIncidentsForViewport(
+                minLat = minLat,
+                minLon = minLon,
+                maxLat = maxLat,
+                maxLon = maxLon,
+                language = _uiState.value.language,
+                isOnline = _uiState.value.isOnline
+            )
+            _uiState.update { it.copy(trafficState = state) }
+        }
+    }
+
+    fun getTrafficFlowTileUrl(): String? {
+        if (!_uiState.value.trafficOverlayEnabled || !_uiState.value.isOnline) return null
+        return app.trafficRepository.getTrafficFlowTileUrl()
+    }
+
+    fun recenterOnUser() {
+        val fix = _uiState.value.gpsFix
+        if (fix != null) {
+            val tilt = if (_uiState.value.mapLayer == MapLayerType.VECTOR_3D) 48.0 else 0.0
+            _uiState.update {
+                it.copy(
+                    cameraCommand = CameraCommand(fix.lat, fix.lon, zoom = 16.2, tilt = tilt, bearing = fix.bearing.toDouble()),
+                    activeNav = it.activeNav?.copy(followCamera = true)
+                )
+            }
+        } else {
+            showBanner(
+                if (_uiState.value.language == AppLanguage.TURKISH)
+                    "GPS konumu bekleniyor…" else "Waiting for GPS fix…"
+            )
+        }
+    }
+
+    fun onUserDraggedMap() {
+        _uiState.update { state ->
+            state.activeNav?.let { nav ->
+                state.copy(activeNav = nav.copy(followCamera = false))
+            } ?: state
+        }
+    }
+
+    fun openSheet(mode: MainSheetMode) {
+        _uiState.update { it.copy(sheetMode = mode) }
+    }
+
+    fun updateSearchQuery(query: String) {
+        _uiState.update { it.copy(searchQuery = query, activeCategory = null) }
+        searchJob?.cancel()
+        if (query.trim().length < 2) {
+            _uiState.update { it.copy(searchResults = emptyList(), isSearching = false) }
+            return
+        }
+        searchJob = viewModelScope.launch {
+            delay(380L)
+            executeSearch(query)
+        }
+    }
+
+    fun submitSearch(query: String = _uiState.value.searchQuery) {
+        searchJob?.cancel()
+        if (query.isBlank()) return
+        searchJob = viewModelScope.launch {
+            executeSearch(query)
+        }
+    }
+
+    private suspend fun executeSearch(query: String) {
+        _uiState.update { it.copy(isSearching = true, sheetMode = MainSheetMode.SEARCH) }
+        val near = _uiState.value.gpsFix?.let { GeoPoint(it.lat, it.lon) } ?: lastMapCenter
+        val results = app.searchRepository.search(
+            query = query,
+            near = near,
+            language = _uiState.value.language,
+            isOnline = _uiState.value.isOnline
+        )
+        _uiState.update { it.copy(isSearching = false, searchResults = results) }
+    }
+
+    fun searchNearbyCategory(category: PoiCategory) {
+        searchJob?.cancel()
+        searchJob = viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    activeCategory = category,
+                    isSearching = true,
+                    sheetMode = MainSheetMode.SEARCH,
+                    searchQuery = if (it.language == AppLanguage.TURKISH) category.trLabel else category.enLabel
+                )
+            }
+            val center = _uiState.value.gpsFix?.let { GeoPoint(it.lat, it.lon) } ?: lastMapCenter
+            val results = app.searchRepository.searchNearbyCategory(
+                category = category,
+                center = center,
+                isOnline = _uiState.value.isOnline
+            )
+            _uiState.update { it.copy(isSearching = false, searchResults = results) }
+        }
+    }
+
+    fun selectPlace(place: PlaceResult, addToRecents: Boolean = true) {
+        if (addToRecents) {
+            viewModelScope.launch {
+                dao.upsertRecentSearch(
+                    RecentSearchEntity(
+                        query = place.name,
+                        placeName = place.name,
+                        address = place.address,
+                        lat = place.lat,
+                        lon = place.lon
+                    )
+                )
+            }
+        }
+        val tilt = if (_uiState.value.mapLayer == MapLayerType.VECTOR_3D) 42.0 else 0.0
+        _uiState.update {
+            it.copy(
+                selectedPlace = place,
+                sheetMode = MainSheetMode.PLACE_DETAIL,
+                cameraCommand = CameraCommand(place.lat, place.lon, zoom = 16.0, tilt = tilt)
+            )
+        }
+    }
+
+    fun onMapLongPress(lat: Double, lon: Double) {
+        viewModelScope.launch {
+            val reverse = if (_uiState.value.isOnline) {
+                app.searchRepository.reverseGeocode(lat, lon, _uiState.value.language)
+            } else null
+
+            val place = reverse ?: PlaceResult(
+                id = "pin_${lat}_$lon",
+                name = if (_uiState.value.language == AppLanguage.TURKISH) "İşaretlenen Konum" else "Dropped Pin",
+                address = String.format(Locale.US, "%.5f, %.5f", lat, lon),
+                lat = lat,
+                lon = lon,
+                isOffline = !_uiState.value.isOnline
+            )
+            selectPlace(place, addToRecents = false)
+        }
+    }
+
+    fun handleGeoUri(uriString: String) {
+        GeoMath.parseCoordinates(uriString)?.let { pt ->
+            onMapLongPress(pt.lat, pt.lon)
+        }
+    }
+
+    fun addStopToRoute(stop: PlaceResult) {
+        _uiState.update { it.copy(intermediateStops = it.intermediateStops + stop) }
+        _uiState.value.selectedPlace?.let { dest ->
+            calculateRouteTo(dest)
+        }
+    }
+
+    fun clearIntermediateStops() {
+        _uiState.update { it.copy(intermediateStops = emptyList()) }
+        _uiState.value.selectedPlace?.let { dest ->
+            calculateRouteTo(dest)
+        }
+    }
+
+    fun calculateRouteTo(destination: PlaceResult, customOrigin: PlaceResult? = null) {
+        viewModelScope.launch {
+            val origin = customOrigin ?: _uiState.value.gpsFix?.let {
+                PlaceResult(
+                    id = "gps_origin",
+                    name = if (_uiState.value.language == AppLanguage.TURKISH) "Konumunuz" else "Your Location",
+                    address = "",
+                    lat = it.lat,
+                    lon = it.lon
+                )
+            } ?: PlaceResult(
+                id = "center_origin",
+                name = if (_uiState.value.language == AppLanguage.TURKISH) "Harita Merkezi" else "Map Center",
+                address = "",
+                lat = lastMapCenter.lat,
+                lon = lastMapCenter.lon
+            )
+
+            val waypoints = buildList {
+                add(origin)
+                addAll(_uiState.value.intermediateStops)
+                add(destination)
+            }
+
+            _uiState.update {
+                it.copy(
+                    selectedPlace = destination,
+                    isRouting = true,
+                    sheetMode = MainSheetMode.ROUTE_PREVIEW
+                )
+            }
+
+            val routes = app.routingRepository.calculateRoutes(
+                waypoints = waypoints,
+                options = _uiState.value.routeOptions,
+                language = _uiState.value.language,
+                isOnline = _uiState.value.isOnline
+            )
+
+            if (routes.isEmpty()) {
+                _uiState.update { it.copy(isRouting = false) }
+                showBanner(
+                    if (_uiState.value.language == AppLanguage.TURKISH)
+                        "Rota hesaplanamadı. Çevrim dışıysanız bu şehrin haritasını indirin."
+                    else
+                        "Could not calculate route. Download this city's offline map if offline."
+                )
+            } else {
+                val primary = routes.first()
+                val mid = primary.geometry[primary.geometry.size / 2]
+                _uiState.update {
+                    it.copy(
+                        isRouting = false,
+                        routes = routes,
+                        selectedRouteIndex = 0,
+                        cameraCommand = CameraCommand(mid.lat, mid.lon, zoom = 12.8, tilt = 25.0)
+                    )
+                }
+            }
+        }
+    }
+
+    fun selectRouteIndex(index: Int) {
+        if (index in _uiState.value.routes.indices) {
+            _uiState.update { it.copy(selectedRouteIndex = index) }
+            // If currently navigating, hot-swap to the selected alternative route!
+            val active = _uiState.value.activeNav
+            if (active != null) {
+                val newRoute = _uiState.value.routes[index]
+                announcedManeuverStage.clear()
+                _uiState.update {
+                    it.copy(
+                        activeNav = active.copy(
+                            route = newRoute,
+                            currentManeuverIndex = 0,
+                            remainingDistanceMeters = newRoute.distanceMeters,
+                            remainingDurationSeconds = newRoute.durationSeconds
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    fun updateRouteOptions(transform: (RouteOptions) -> RouteOptions) {
+        val next = transform(_uiState.value.routeOptions)
+        prefs.avoidTolls = next.avoidTolls
+        prefs.avoidHighways = next.avoidHighways
+        prefs.avoidFerries = next.avoidFerries
+        _uiState.update { it.copy(routeOptions = next) }
+        if (_uiState.value.sheetMode == MainSheetMode.ROUTE_PREVIEW) {
+            _uiState.value.selectedPlace?.let { calculateRouteTo(it) }
+        }
+    }
+
+    fun startActiveNavigation() {
+        val route = _uiState.value.selectedRoute ?: return
+        announcedManeuverStage.clear()
+        offRouteStrikeCount = 0
+        lastNavFix = _uiState.value.gpsFix
+
+        val firstManeuver = route.maneuvers.firstOrNull()
+        val navState = ActiveNavState(
+            route = route,
+            currentManeuverIndex = 0,
+            distanceToNextManeuverMeters = firstManeuver?.lengthMeters ?: route.distanceMeters,
+            remainingDistanceMeters = route.distanceMeters,
+            remainingDurationSeconds = route.durationSeconds,
+            speedLimitKmh = firstManeuver?.speedLimitKmh
+        )
+
+        val originPt = _uiState.value.gpsFix?.let { GeoPoint(it.lat, it.lon) } ?: route.geometry.first()
+        val initialBearing = if (route.geometry.size >= 2) {
+            GeoMath.bearingDegrees(route.geometry[0], route.geometry[1])
+        } else 0.0
+
+        _uiState.update {
+            it.copy(
+                activeNav = navState,
+                sheetMode = MainSheetMode.ACTIVE_NAV,
+                cameraCommand = CameraCommand(
+                    lat = originPt.lat,
+                    lon = originPt.lon,
+                    zoom = 17.2,
+                    tilt = if (it.mapLayer == MapLayerType.VECTOR_3D) 55.0 else 0.0,
+                    bearing = initialBearing
+                )
+            )
+        }
+
+        if (_uiState.value.hasLocationPermission) {
+            app.locationTracker.start(
+                batterySaver = _uiState.value.batterySaverEnabled,
+                highFrequencyNav = true
+            )
+        }
+
+        val startSpeech = firstManeuver?.verbalPreInstruction
+            ?: if (_uiState.value.language == AppLanguage.TURKISH) "Navigasyon başlatıldı" else "Navigation started"
+        app.voiceNavigator.speak(startSpeech)
+
+        NavigationForegroundService.updateNotification(
+            app,
+            startSpeech,
+            "${GeoMath.formatDistance(route.distanceMeters, _uiState.value.language)} • ${
+                GeoMath.formatDuration(route.durationSeconds, _uiState.value.language)
+            }"
+        )
+    }
+
+    fun stopActiveNavigation() {
+        val nav = _uiState.value.activeNav
+        if (nav != null && nav.traveledMeters > 100.0) {
+            val elapsedSec = ((System.currentTimeMillis() - nav.tripStartTimeMs) / 1000L).coerceAtLeast(1L)
+            val avgSpeed = ((nav.traveledMeters / 1000.0) / (elapsedSec / 3600.0)).toFloat().coerceIn(0f, 250f)
+            val destName = _uiState.value.selectedPlace?.name ?: nav.route.summary
+            viewModelScope.launch {
+                dao.insertTripStat(
+                    TripStatEntity(
+                        destinationName = destName,
+                        distanceMeters = nav.traveledMeters,
+                        durationSeconds = elapsedSec,
+                        maxSpeedKmh = nav.maxSpeedKmh,
+                        avgSpeedKmh = avgSpeed,
+                        mode = _uiState.value.routeOptions.mode.name
+                    )
+                )
+            }
+        }
+        NavigationForegroundService.stopService(app)
+        app.voiceNavigator.stop()
+        if (_uiState.value.hasLocationPermission) {
+            app.locationTracker.start(
+                batterySaver = _uiState.value.batterySaverEnabled,
+                highFrequencyNav = false
+            )
+        }
+        _uiState.update {
+            it.copy(
+                activeNav = null,
+                routes = emptyList(),
+                intermediateStops = emptyList(),
+                sheetMode = MainSheetMode.EXPLORE
+            )
+        }
+    }
+
+    private fun handleNewGpsFix(fix: GpsFix) {
+        _uiState.update { it.copy(gpsFix = fix) }
+
+        // Opt-in local-only location history (default OFF)
+        if (_uiState.value.locationHistoryEnabled) {
+            val prev = lastFixForHistory
+            if (prev == null || GeoMath.distanceMeters(prev.lat, prev.lon, fix.lat, fix.lon) > 60.0) {
+                lastFixForHistory = fix
+                viewModelScope.launch {
+                    dao.insertLocationHistory(
+                        LocationHistoryEntity(
+                            lat = fix.lat,
+                            lon = fix.lon,
+                            speedKmh = fix.speedKmh,
+                            accuracyMeters = fix.accuracyMeters
+                        )
+                    )
+                }
+            }
+        }
+
+        val nav = _uiState.value.activeNav ?: return
+        if (nav.hasArrived) return
+
+        val currentPt = GeoPoint(fix.lat, fix.lon)
+        val stepDist = lastNavFix?.let { GeoMath.distanceMeters(it.lat, it.lon, fix.lat, fix.lon) } ?: 0.0
+        lastNavFix = fix
+
+        val snap = GeoMath.snapToRoute(currentPt, nav.route.geometry)
+        val destPt = nav.route.geometry.last()
+        val distToDest = GeoMath.distanceMeters(currentPt, destPt)
+
+        // Arrival check (< 35m from destination)
+        if (distToDest < 35.0) {
+            val arrivedText = if (_uiState.value.language == AppLanguage.TURKISH)
+                "Hedefinize ulaştınız" else "You have arrived at your destination"
+            app.voiceNavigator.speak(arrivedText)
+            _uiState.update {
+                it.copy(
+                    activeNav = nav.copy(
+                        hasArrived = true,
+                        remainingDistanceMeters = 0.0,
+                        remainingDurationSeconds = 0.0,
+                        traveledMeters = nav.traveledMeters + stepDist
+                    )
+                )
+            }
+            NavigationForegroundService.updateNotification(app, arrivedText, "")
+            return
+        }
+
+        // Advance maneuver index cleanly along shape
+        var mIdx = nav.currentManeuverIndex
+        while (mIdx < nav.route.maneuvers.lastIndex) {
+            val nextM = nav.route.maneuvers[mIdx + 1]
+            if (snap.closestIndex >= nextM.beginShapeIndex) {
+                mIdx++
+            } else {
+                break
+            }
+        }
+
+        val targetManeuver = nav.route.maneuvers.getOrNull(mIdx + 1) ?: nav.route.maneuvers.getOrNull(mIdx)
+        val distToNext = if (targetManeuver != null) {
+            GeoMath.distanceMeters(currentPt.lat, currentPt.lon, targetManeuver.lat, targetManeuver.lon)
+        } else {
+            snap.remainingDistanceMeters
+        }
+
+        val speedMps = (fix.speedKmh / 3.6).takeIf { it > 1.8 }
+            ?: (nav.route.distanceMeters / nav.route.durationSeconds.coerceAtLeast(1.0)).coerceAtLeast(2.0)
+        val estRemSec = (snap.remainingDistanceMeters / speedMps).coerceAtLeast(10.0)
+        val speedKmhInt = fix.speedKmh.toInt()
+        val limit = nav.route.maneuvers.getOrNull(mIdx)?.speedLimitKmh
+        val speedExceeded = limit != null && speedKmhInt > limit + 5
+
+        // Speed limit voice warning (throttled every 20s)
+        if (speedExceeded && _uiState.value.speedAlertsEnabled && System.currentTimeMillis() - lastSpeedWarningMs > 20_000L) {
+            lastSpeedWarningMs = System.currentTimeMillis()
+            val warn = if (_uiState.value.language == AppLanguage.TURKISH)
+                "Hız sınırı $limit kilometre" else "Speed limit $limit kilometers per hour"
+            app.voiceNavigator.speak(warn, flush = false)
+        }
+
+        // Turn-by-turn distance-triggered Turkish/English TTS announcements
+        if (targetManeuver != null) {
+            val stage = announcedManeuverStage[targetManeuver.index] ?: 0
+            val lang = _uiState.value.language
+            when {
+                distToNext <= 50.0 && stage < 3 -> {
+                    announcedManeuverStage[targetManeuver.index] = 3
+                    app.voiceNavigator.speak(targetManeuver.verbalPreInstruction)
+                }
+                distToNext in 51.0..180.0 && stage < 2 -> {
+                    announcedManeuverStage[targetManeuver.index] = 2
+                    val prefix = if (lang == AppLanguage.TURKISH)
+                        "${GeoMath.formatDistance(distToNext, lang)} sonra "
+                    else
+                        "In ${GeoMath.formatDistance(distToNext, lang)}, "
+                    app.voiceNavigator.speak(prefix + targetManeuver.verbalPreInstruction)
+                }
+                distToNext in 450.0..650.0 && stage < 1 -> {
+                    announcedManeuverStage[targetManeuver.index] = 1
+                    val prefix = if (lang == AppLanguage.TURKISH)
+                        "500 metre sonra " else "In 500 meters, "
+                    app.voiceNavigator.speak(prefix + targetManeuver.verbalPreInstruction)
+                }
+            }
+        }
+
+        // Off-route detection (> 50m away from route polyline for 3 fixes) -> Auto-Recalculate
+        val shouldReroute = if (snap.distanceFromRouteMeters > 50.0) {
+            offRouteStrikeCount++
+            offRouteStrikeCount >= 3 && System.currentTimeMillis() - lastRerouteMs > 12_000L
+        } else {
+            offRouteStrikeCount = 0
+            false
+        }
+
+        val updatedNav = nav.copy(
+            currentManeuverIndex = mIdx,
+            distanceToNextManeuverMeters = distToNext,
+            remainingDistanceMeters = snap.remainingDistanceMeters,
+            remainingDurationSeconds = estRemSec,
+            currentSpeedKmh = speedKmhInt,
+            speedLimitKmh = limit,
+            isSpeedExceeded = speedExceeded,
+            isRecalculating = shouldReroute || nav.isRecalculating,
+            maxSpeedKmh = maxOf(nav.maxSpeedKmh, fix.speedKmh),
+            traveledMeters = nav.traveledMeters + if (stepDist < 200.0) stepDist else 0.0
+        )
+
+        val camCmd = if (updatedNav.followCamera) {
+            CameraCommand(
+                lat = fix.lat,
+                lon = fix.lon,
+                zoom = if (speedKmhInt > 80) 15.8 else 17.2,
+                tilt = if (_uiState.value.mapLayer == MapLayerType.VECTOR_3D) 55.0 else 0.0,
+                bearing = fix.bearing.toDouble()
+            )
+        } else null
+
+        _uiState.update {
+            it.copy(
+                activeNav = updatedNav,
+                cameraCommand = camCmd ?: it.cameraCommand
+            )
+        }
+
+        // Update background foreground service notification
+        val notifTitle = targetManeuver?.instruction ?: nav.route.summary
+        val notifSub = "${GeoMath.formatDistance(distToNext, _uiState.value.language)} • " +
+            "${GeoMath.formatDistance(snap.remainingDistanceMeters, _uiState.value.language)} • " +
+            GeoMath.formatEta(estRemSec)
+        NavigationForegroundService.updateNotification(app, notifTitle, notifSub)
+
+        if (shouldReroute) {
+            recalculateActiveRoute(fix)
+        }
+    }
+
+    private fun recalculateActiveRoute(fix: GpsFix) {
+        lastRerouteMs = System.currentTimeMillis()
+        offRouteStrikeCount = 0
+        val destination = _uiState.value.selectedPlace ?: return
+
+        viewModelScope.launch {
+            val speech = if (_uiState.value.language == AppLanguage.TURKISH)
+                "Rota yeniden hesaplanıyor" else "Recalculating route"
+            app.voiceNavigator.speak(speech)
+
+            val origin = PlaceResult(
+                id = "reroute_origin",
+                name = "GPS",
+                address = "",
+                lat = fix.lat,
+                lon = fix.lon
+            )
+            val newRoutes = app.routingRepository.calculateRoutes(
+                waypoints = buildList {
+                    add(origin)
+                    addAll(_uiState.value.intermediateStops)
+                    add(destination)
+                },
+                options = _uiState.value.routeOptions,
+                language = _uiState.value.language,
+                isOnline = _uiState.value.isOnline
+            )
+            if (newRoutes.isNotEmpty()) {
+                val best = newRoutes.first()
+                announcedManeuverStage.clear()
+                _uiState.update { state ->
+                    state.copy(
+                        routes = newRoutes,
+                        selectedRouteIndex = 0,
+                        activeNav = state.activeNav?.copy(
+                            route = best,
+                            currentManeuverIndex = 0,
+                            remainingDistanceMeters = best.distanceMeters,
+                            remainingDurationSeconds = best.durationSeconds,
+                            isRecalculating = false
+                        )
+                    )
+                }
+            } else {
+                _uiState.update { state ->
+                    state.copy(activeNav = state.activeNav?.copy(isRecalculating = false))
+                }
+            }
+        }
+    }
+
+    // --- Saved Places, Home/Work, Parked Car, Favorite Routes ---
+
+    fun toggleFavoritePlace(place: PlaceResult) {
+        viewModelScope.launch {
+            val existing = savedPlaces.value.firstOrNull { it.id == place.id && it.type == "FAVORITE" }
+            if (existing != null) {
+                dao.deleteSavedPlace(existing.id)
+                showBanner(if (_uiState.value.language == AppLanguage.TURKISH) "Favorilerden çıkarıldı" else "Removed from favorites")
+            } else {
+                dao.upsertSavedPlace(
+                    SavedPlaceEntity(
+                        id = place.id,
+                        label = place.name,
+                        name = place.name,
+                        address = place.address,
+                        lat = place.lat,
+                        lon = place.lon,
+                        type = "FAVORITE",
+                        category = place.category
+                    )
+                )
+                showBanner(if (_uiState.value.language == AppLanguage.TURKISH) "Favorilere eklendi" else "Saved to favorites")
+            }
+        }
+    }
+
+    fun saveHomeOrWork(place: PlaceResult, type: String) {
+        viewModelScope.launch {
+            dao.deleteSavedPlaceByType(type)
+            dao.upsertSavedPlace(
+                SavedPlaceEntity(
+                    id = "special_$type",
+                    label = if (type == "HOME") "Ev" else "İş",
+                    name = place.name,
+                    address = place.address,
+                    lat = place.lat,
+                    lon = place.lon,
+                    type = type
+                )
+            )
+            val msg = if (_uiState.value.language == AppLanguage.TURKISH) {
+                if (type == "HOME") "Ev adresi kaydedildi" else "İş adresi kaydedildi"
+            } else {
+                if (type == "HOME") "Home address saved" else "Work address saved"
+            }
+            showBanner(msg)
+        }
+    }
+
+    fun saveParkedCarAtCurrentLocation() {
+        val fix = _uiState.value.gpsFix
+        val lat = fix?.lat ?: lastMapCenter.lat
+        val lon = fix?.lon ?: lastMapCenter.lon
+        viewModelScope.launch {
+            dao.deleteSavedPlaceByType("PARKED_CAR")
+            dao.upsertSavedPlace(
+                SavedPlaceEntity(
+                    id = "special_PARKED_CAR",
+                    label = if (_uiState.value.language == AppLanguage.TURKISH) "Park Edilen Araç" else "Parked Car",
+                    name = if (_uiState.value.language == AppLanguage.TURKISH) "Park Edilen Araç" else "Parked Car",
+                    address = String.format(Locale.US, "%.5f, %.5f", lat, lon),
+                    lat = lat,
+                    lon = lon,
+                    type = "PARKED_CAR"
+                )
+            )
+            showBanner(
+                if (_uiState.value.language == AppLanguage.TURKISH)
+                    "Aracın park konumu kaydedildi" else "Parked car location saved"
+            )
+        }
+    }
+
+    fun navigateToSpecialPlace(type: String) {
+        viewModelScope.launch {
+            val saved = dao.getPlaceByType(type)
+            if (saved == null) {
+                showBanner(
+                    if (_uiState.value.language == AppLanguage.TURKISH)
+                        "Önce bir konum seçip bu kısayola kaydedin"
+                    else
+                        "Select a place first to assign this shortcut"
+                )
+                openSheet(MainSheetMode.SEARCH)
+            } else {
+                calculateRouteTo(
+                    PlaceResult(
+                        id = saved.id,
+                        name = saved.name,
+                        address = saved.address,
+                        lat = saved.lat,
+                        lon = saved.lon
+                    )
+                )
+            }
+        }
+    }
+
+    fun saveCurrentRouteAsFavorite() {
+        val route = _uiState.value.selectedRoute ?: return
+        val dest = _uiState.value.selectedPlace ?: return
+        val origin = route.waypoints.firstOrNull() ?: return
+        viewModelScope.launch {
+            dao.insertFavoriteRoute(
+                FavoriteRouteEntity(
+                    title = "${origin.name} → ${dest.name}",
+                    originName = origin.name,
+                    originLat = origin.lat,
+                    originLon = origin.lon,
+                    destName = dest.name,
+                    destLat = dest.lat,
+                    destLon = dest.lon,
+                    mode = _uiState.value.routeOptions.mode.name
+                )
+            )
+            showBanner(
+                if (_uiState.value.language == AppLanguage.TURKISH)
+                    "Rota favorilere kaydedildi" else "Route saved to favorites"
+            )
+        }
+    }
+
+    fun deleteFavoriteRoute(id: Long) {
+        viewModelScope.launch { dao.deleteFavoriteRoute(id) }
+    }
+
+    // --- Offline Maps ---
+
+    fun downloadOfflineRegion(spec: OfflineRegionSpec, pixelRatio: Float) {
+        app.offlineMapManager.downloadRegion(
+            spec = spec,
+            styleUrl = OdaqMapStyleBuilder.OPENFREEMAP_LIBERTY_STYLE_URL,
+            pixelRatio = pixelRatio
+        )
+    }
+
+    fun deleteOfflineRegion(spec: OfflineRegionSpec) {
+        app.offlineMapManager.deleteRegion(spec)
+    }
+
+    // --- Settings, Theme, Language, Privacy, Updates ---
+
+    fun setLanguage(lang: AppLanguage) {
+        prefs.language = lang
+        app.voiceNavigator.applyLanguage(lang)
+        _uiState.update { it.copy(language = lang) }
+    }
+
+    fun setThemeMode(mode: MapThemeMode) {
+        prefs.themeMode = mode
+        _uiState.update { it.copy(themeMode = mode) }
+    }
+
+    fun setMapLayer(layer: MapLayerType) {
+        prefs.mapLayer = layer
+        _uiState.update { it.copy(mapLayer = layer) }
+    }
+
+    fun setTrafficOverlayEnabled(enabled: Boolean) {
+        prefs.trafficOverlayEnabled = enabled
+        _uiState.update {
+            it.copy(
+                trafficOverlayEnabled = enabled,
+                routeOptions = it.routeOptions.copy(useLiveTraffic = enabled)
+            )
+        }
+    }
+
+    fun setVoiceEnabled(enabled: Boolean) {
+        prefs.voiceGuidanceEnabled = enabled
+        app.voiceNavigator.isEnabled = enabled
+        _uiState.update { it.copy(voiceEnabled = enabled) }
+    }
+
+    fun setSpeedAlertsEnabled(enabled: Boolean) {
+        prefs.speedAlertEnabled = enabled
+        _uiState.update { it.copy(speedAlertsEnabled = enabled) }
+    }
+
+    fun setBatterySaverEnabled(enabled: Boolean) {
+        prefs.batterySaverEnabled = enabled
+        _uiState.update {
+            it.copy(
+                batterySaverEnabled = enabled,
+                mapLayer = if (enabled) MapLayerType.VECTOR_2D else it.mapLayer
+            )
+        }
+        if (_uiState.value.hasLocationPermission) {
+            app.locationTracker.start(
+                batterySaver = enabled,
+                highFrequencyNav = _uiState.value.activeNav != null
+            )
+        }
+    }
+
+    fun setLocationHistoryEnabled(enabled: Boolean) {
+        prefs.locationHistoryEnabled = enabled
+        _uiState.update { it.copy(locationHistoryEnabled = enabled) }
+    }
+
+    fun saveTomTomApiKey(key: String) {
+        prefs.tomTomApiKey = key
+        _uiState.update { it.copy(tomTomApiKey = key.trim()) }
+        showBanner(
+            if (_uiState.value.language == AppLanguage.TURKISH)
+                "TomTom API anahtarı şifreli olarak kaydedildi"
+            else
+                "TomTom API key saved securely"
+        )
+        // Trigger immediate refresh around current viewport
+        refreshTraffic(
+            lastMapCenter.lat - 0.12,
+            lastMapCenter.lon - 0.15,
+            lastMapCenter.lat + 0.12,
+            lastMapCenter.lon + 0.15
+        )
+    }
+
+    fun clearAllLocalData() {
+        viewModelScope.launch {
+            dao.clearRecentSearches()
+            dao.clearLocationHistory()
+            dao.clearTripStats()
+            showBanner(
+                if (_uiState.value.language == AppLanguage.TURKISH)
+                    "Arama, konum geçmişi ve yolculuk kayıtları temizlendi"
+                else
+                    "Search, location history, and trip logs cleared"
+            )
+        }
+    }
+
+    fun checkForUpdates(customUrl: String? = null) {
+        val url = customUrl?.takeIf { it.isNotBlank() } ?: _uiState.value.updateManifestUrl
+        prefs.updateManifestUrl = url
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    updateManifestUrl = url,
+                    updateStatusMessage = if (it.language == AppLanguage.TURKISH)
+                        "Güncellemeler denetleniyor…" else "Checking for updates…"
+                )
+            }
+            when (val res = app.updateManager.checkForUpdate(url)) {
+                is UpdateCheckResult.UpToDate -> {
+                    _uiState.update {
+                        it.copy(
+                            availableUpdate = null,
+                            updateStatusMessage = if (it.language == AppLanguage.TURKISH)
+                                "ODAQ MAPS güncel (v1.0.0)" else "ODAQ MAPS is up to date (v1.0.0)"
+                        )
+                    }
+                }
+                is UpdateCheckResult.UpdateAvailable -> {
+                    _uiState.update {
+                        it.copy(
+                            availableUpdate = res.info,
+                            updateStatusMessage = if (it.language == AppLanguage.TURKISH)
+                                "Yeni sürüm hazır: v${res.info.versionName}"
+                            else
+                                "New release available: v${res.info.versionName}"
+                        )
+                    }
+                }
+                is UpdateCheckResult.Error -> {
+                    _uiState.update {
+                        it.copy(
+                            updateStatusMessage = if (it.language == AppLanguage.TURKISH)
+                                "Güncelleme denetlenemedi: ${res.message}"
+                            else
+                                "Update check failed: ${res.message}"
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun installAvailableUpdate() {
+        val info = _uiState.value.availableUpdate ?: return
+        viewModelScope.launch {
+            _uiState.update { it.copy(updateDownloadProgress = 1) }
+            val result = app.updateManager.downloadAndInstall(info) { pct ->
+                _uiState.update { it.copy(updateDownloadProgress = pct) }
+            }
+            _uiState.update {
+                it.copy(
+                    updateDownloadProgress = null,
+                    updateStatusMessage = when (result) {
+                        UpdateInstallResult.InstallerLaunched ->
+                            if (it.language == AppLanguage.TURKISH) "Android kurulum ekranı açıldı" else "Android installer opened"
+                        UpdateInstallResult.NeedsUnknownSourcesPermission ->
+                            if (it.language == AppLanguage.TURKISH) "Lütfen ODAQ MAPS için kurulum izni verin ve tekrar deneyin"
+                            else "Allow install permission for ODAQ MAPS and retry"
+                        is UpdateInstallResult.Failed -> result.reason
+                    }
+                )
+            }
+        }
+    }
+
+    fun showBanner(message: String) {
+        _uiState.update { it.copy(bannerMessage = message) }
+        viewModelScope.launch {
+            delay(4000L)
+            _uiState.update { current ->
+                if (current.bannerMessage == message) current.copy(bannerMessage = null) else current
+            }
+        }
+    }
+
+    override fun onCleared() {
+        runCatching { connectivityManager.unregisterNetworkCallback(networkCallback) }
+        super.onCleared()
+    }
+}

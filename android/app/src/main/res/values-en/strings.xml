@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ODAQ MAPS</string>
+    <string name="widget_label">ODAQ MAPS Quick Navigation</string>
+    <string name="widget_description">Quick shortcuts to Home, Work, Parked Car, and Search</string>
+    <string name="widget_search">Search</string>
+    <string name="home_place">Home</string>
+    <string name="work_place">Work</string>
+    <string name="parked_car_short">Parked</string>
+    <string name="nav_channel_name">Active Navigation</string>
+    <string name="nav_channel_desc">Real-time turn-by-turn voice guidance and GPS tracking</string>
+    <string name="nav_notification_title">ODAQ MAPS Navigation</string>
+    <string name="nav_stop_action">End</string>
+    <string name="nav_mute_action">Mute</string>
+    <string name="nav_unmute_action">Unmute</string>
+</resources>

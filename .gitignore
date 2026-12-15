@@ -1,0 +1,20 @@
+# Security: never commit release signing keystores or local API keys
+signing/
+*.jks
+*.keystore
+android/local.properties
+
+# Android / Gradle build outputs
+android/.gradle/
+android/build/
+android/app/build/
+android/.idea/
+*.iml
+
+# Release binary copies (distributed via GitHub Releases CDN, not git history)
+release/
+website/downloads/*.apk
+
+# OS / Editor
+.DS_Store
+Thumbs.db

@@ -1,0 +1,12 @@
+{
+  "versionCode": 10000,
+  "versionName": "1.0.0",
+  "apkUrl": "https://github.com/DesignEmin/odaq-maps/releases/download/v1.0.0/ODAQ-Maps-v1.0.0-release.apk",
+  "sizeBytes": 52011743,
+  "sizeLabel": "49.6 MB",
+  "sha256": "2c386b47112c7d1f87b2e5545685fe18ab8bc7fe718b642aab5d0c4ac044f17d",
+  "releaseDate": "2026-12-15",
+  "minAndroidSdk": 26,
+  "releaseNotesTr": "İlk kararlı sürüm: MapLibre Native 3B haritalar, OpenFreeMap, EOxCloudless uydu görünümü, Valhalla Türkçe sesli navigasyon, TomTom canlı trafik ve olaylar, çevrim dışı Türkiye şehir paketleri, telefon/tablet/DeX arayüzü, ana ekran widget'ı ve SHA-256 doğrulamalı güncelleme sistemi.",
+  "releaseNotesEn": "Initial stable release: MapLibre Native 3D vector maps, OpenFreeMap, EOxCloudless satellite view, Valhalla Turkish/English turn-by-turn voice navigation, TomTom live traffic & incidents, offline Türkiye city packs, adaptive phone/tablet/DeX UI, home widget, and SHA-256 verified updates."
+}

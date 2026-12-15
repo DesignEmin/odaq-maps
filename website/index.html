@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ODAQ MAPS — Android için Yeni Nesil Navigasyon</title>
+  <meta name="description" content="ODAQ MAPS: Gerçek GPS navigasyonu, TomTom canlı trafik, 3B haritalar, çevrim dışı Türkiye haritaları ve gizlilik odaklı Android telefon & tablet uygulaması. Doğrudan resmî APK indirin." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="#" class="brand" aria-label="ODAQ MAPS">
+        <svg class="brand-mark" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <rect width="36" height="36" rx="10" fill="#14181F" stroke="rgba(255,255,255,0.16)" />
+          <circle cx="18" cy="19" r="9.5" stroke="#F4F6F9" stroke-width="2.4" />
+          <circle cx="18" cy="19" r="4.1" fill="#1B6EF3" />
+          <path d="M18 4.8L20.5 8.8H15.5L18 4.8Z" fill="#1B6EF3" />
+        </svg>
+        <span>ODAQ MAPS</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Ana menü">
+        <a href="#features" data-i18n="navFeatures">Özellikler</a>
+        <a href="#tablet" data-i18n="navTablet">Telefon &amp; Tablet</a>
+        <a href="#download" data-i18n="navDownload">Kurulum &amp; Sürüm</a>
+        <a href="#privacy" data-i18n="navPrivacy">Gizlilik &amp; Lisanslar</a>
+        <a href="#help" data-i18n="navHelp">Yardım</a>
+      </nav>
+
+      <div class="header-actions">
+        <div class="lang-toggle" role="group" aria-label="Dil seçimi">
+          <button id="lang-tr" class="lang-btn active" type="button">TR</button>
+          <button id="lang-en" class="lang-btn" type="button">EN</button>
+        </div>
+        <a id="header-download-btn" href="https://github.com/DesignEmin/odaq-maps/releases/download/v1.0.0/ODAQ-Maps-v1.0.0-release.apk" download class="btn btn-primary btn-sm" data-i18n="btnDownloadShort">APK İndir</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- Hero -->
+    <section class="hero">
+      <div class="container hero-grid">
+        <div>
+          <p class="hero-kicker" data-i18n="heroKicker">ANDROID TELEFON &amp; TABLET • TÜRKİYE VE DÜNYA</p>
+          <h1 data-i18n="heroTitle">Yeni nesil navigasyon. Hesapsız, reklamsız, tamamen sizin.</h1>
+          <p class="hero-lead" data-i18n="heroLead">
+            Gerçek zamanlı GPS yönlendirme, canlı trafik katmanı, 3B vektör haritalar ve çevrim dışı Türkiye paketleri. Google Play Store zorunluluğu olmadan doğrudan cihazınıza kurun.
+          </p>
+
+          <div class="hero-cta-row">
+            <a id="primary-download-btn" href="https://github.com/DesignEmin/odaq-maps/releases/download/v1.0.0/ODAQ-Maps-v1.0.0-release.apk" download class="btn btn-primary btn-large">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="7 10 12 15 17 10" />
+                <line x1="12" y1="15" x2="12" y2="3" />
+              </svg>
+              <span data-i18n="btnDownloadPrimary">Android için ODAQ MAPS İndir</span>
+            </a>
+            <a href="#download" class="btn btn-glass btn-large" data-i18n="btnInstallGuide">Kurulum Rehberi</a>
+          </div>
+
+          <div class="download-meta">
+            <span><strong data-i18n="metaVersionLabel">Sürüm:</strong> <span id="apk-version">v1.0.0</span></span>
+            <span><strong data-i18n="metaSizeLabel">Boyut:</strong> <span id="apk-size">49.6 MB</span></span>
+            <span><strong data-i18n="metaAndroidLabel">Sistem:</strong> Android 8.0+ (ARM64 / ARMv7 / x86_64)</span>
+            <span><strong>Paket:</strong> com.odaq.maps</span>
+          </div>
+
+          <div class="sha-box">
+            <div data-i18n="shaLabel">İmzalı Sürüm SHA-256 Doğrulama Kodu:</div>
+            <div class="sha-row">
+              <code id="apk-sha256" class="sha-code">2c386b47112c7d1f87b2e5545685fe18ab8bc7fe718b642aab5d0c4ac044f17d</code>
+              <button id="copy-sha-btn" class="copy-btn" type="button" data-i18n="btnCopy">Kopyala</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="hero-visual">
+          <div class="phone-frame">
+            <img src="assets/odaq-phone-nav.jpg" alt="ODAQ MAPS aktif navigasyon ekranı — 3B harita, mat ODAQ mavisi rota ve Liquid Glass arayüz" loading="eager" />
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Core Features -->
+    <section id="features" class="section">
+      <div class="container">
+        <div class="section-header">
+          <h2 data-i18n="featTitle">Günlük sürüş için tasarlanan gerçek navigasyon mimarisi</h2>
+          <p data-i18n="featSub">Görsel efekt kalabalığı yerine yüksek okunabilirlik, açık kaynak harita motoru ve sıfır gizli abonelik.</p>
+        </div>
+
+        <div class="feature-grid">
+          <article class="glass-card feature-card">
+            <h3 data-i18n="f1Title">Canlı Trafik &amp; Olaylar</h3>
+            <p data-i18n="f1Desc">
+              TomTom Traffic API entegrasyonu ile Türkiye genelinde gerçek trafik yoğunluğu, kaza, yol çalışması ve kapanma bildirimleri. Akıllı önbellek ve günlük kota koruması sayesinde ücretli plana otomatik geçiş yapmaz.
+            </p>
+            <div class="traffic-bar">
+              <span class="traffic-pill pill-green" data-i18n="tGreen">Akıcı</span>
+              <span class="traffic-pill pill-orange" data-i18n="tOrange">Yoğun</span>
+              <span class="traffic-pill pill-red" data-i18n="tRed">Durma / Kapalı</span>
+            </div>
+          </article>
+
+          <article class="glass-card feature-card">
+            <h3 data-i18n="f2Title">Türkçe Sesli Adım Adım Navigasyon</h3>
+            <p data-i18n="f2Desc">
+              Valhalla ve TomTom rota motorlarıyla araç, yaya ve bisiklet rotaları; çok duraklı planlama, otoyol/ücretli yol/feribot kaçınma, döner kavşak çıkışı, hız sınırı uyarısı ve ekran kapalıyken arka plan sesli yönlendirme.
+            </p>
+          </article>
+
+          <article class="glass-card feature-card">
+            <h3 data-i18n="f3Title">Çevrim Dışı Türkiye Haritaları</h3>
+            <p data-i18n="f3Desc">
+              Ankara, İstanbul, İzmir, Antalya, Bursa, Adana, Konya ve Trabzon paketlerini indirerek internet olmadan vektör harita görüntüleyin, adres/işletme arayın ve cihaz içi A* motoruyla GPS navigasyonu kullanın.
+            </p>
+          </article>
+
+          <article class="glass-card feature-card">
+            <h3 data-i18n="f4Title">3B Harita &amp; Uydu Görünümü</h3>
+            <p data-i18n="f4Desc">
+              MapLibre Native ve OpenFreeMap tabanlı gerçek 3B binalar, EOxCloudless Sentinel-2 uydu görünümü, açık/koyu/otomatik gece modu ve 60/90/120 Hz ekran yenileme desteği.
+            </p>
+          </article>
+
+          <article class="glass-card feature-card">
+            <h3 data-i18n="f5Title">Zengin Türkiye Adres &amp; İşletme Arama</h3>
+            <p data-i18n="f5Desc">
+              Sokak, mahalle, kapı numarası, koordinat ve sesli arama; yakındaki restoran, kafe, eczane, hastane, AVM ve benzinliklerin doğrulanmış çalışma saatleri ve telefon bilgileri.
+            </p>
+          </article>
+
+          <article class="glass-card feature-card">
+            <h3 data-i18n="f6Title">Sürücü Araçları &amp; Widget</h3>
+            <p data-i18n="f6Desc">
+              Ev ve iş hızlı kısayolları, tek dokunuşla park edilen araç konumu kaydetme, yerel yolculuk istatistikleri, ana ekran widget'ı ve uzun sürüşler için pil tasarrufu modu.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Phone, Tablet & Samsung DeX -->
+    <section id="tablet" class="section">
+      <div class="container tablet-layout">
+        <div class="tablet-frame">
+          <img src="assets/odaq-tablet-split.jpg" alt="ODAQ MAPS tablet yatay bölünmüş ekran navigasyon düzeni" loading="lazy" />
+        </div>
+
+        <div>
+          <h2 data-i18n="tabletTitle">Telefonun büyütülmüş hali değil, gerçek tablet deneyimi</h2>
+          <p style="color: var(--slate-300); margin-top: 12px;" data-i18n="tabletDesc">
+            ODAQ MAPS ekran genişliğini otomatik algılar. Telefonda tek elle alt panel ergonomisi, tablet ve Samsung DeX'te ise bağımsız sol rota/arama paneli ve geniş 3B harita görünümü sunar.
+          </p>
+          <ul class="check-list">
+            <li><span class="check-dot"></span><span data-i18n="tb1">Yatay ve dikey uyumlu bölünmüş geniş ekran düzeni</span></li>
+            <li><span class="check-dot"></span><span data-i18n="tb2">Samsung One UI, Samsung DeX ve katlanabilir ekran uyumluluğu</span></li>
+            <li><span class="check-dot"></span><span data-i18n="tb3">60 / 90 / 120 Hz akıcı kamera ve Liquid Glass geçişleri</span></li>
+            <li><span class="check-dot"></span><span data-i18n="tb4">Google Play Hizmetleri zorunluluğu olmadan saf Android GPS takibi</span></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- Direct Download, Install Steps & Release Notes -->
+    <section id="download" class="section">
+      <div class="container">
+        <div class="section-header">
+          <h2 data-i18n="dlTitle">Doğrudan İndirme, Kurulum ve Güncelleme Sistemi</h2>
+          <p data-i18n="dlSub">Google Play Store'a ihtiyaç duymadan imzalı resmî APK'yı kurun. Uygulama içi SHA-256 doğrulamalı güncelleme denetleyicisi yeni sürümleri güvenle bildirir.</p>
+        </div>
+
+        <div class="two-col">
+          <div class="glass-card">
+            <h3 data-i18n="instTitle">3 Adımda Güvenli Kurulum</h3>
+            <ol class="steps-list">
+              <li>
+                <span class="step-num">1</span>
+                <div data-i18n="inst1"><strong>İndir butonuna dokunun:</strong> İmzalı <code>ODAQ-Maps-v1.0.0-release.apk</code> dosyası doğrudan cihazınıza iner.</div>
+              </li>
+              <li>
+                <span class="step-num">2</span>
+                <div data-i18n="inst2"><strong>Android kurulum iznini onaylayın:</strong> İndirilen dosyaya dokunduğunuzda tarayıcınız için "Bilinmeyen uygulamalara izin ver" seçeneğini bir kez etkinleştirin.</div>
+              </li>
+              <li>
+                <span class="step-num">3</span>
+                <div data-i18n="inst3"><strong>ODAQ MAPS'i açın ve yola çıkın:</strong> Hesap oluşturmadan GPS iznini verin; canlı trafik için Ayarlar'dan ücretsiz TomTom API anahtarınızı ekleyin.</div>
+              </li>
+            </ol>
+
+            <div style="margin-top: 22px;">
+              <a id="secondary-download-btn" href="https://github.com/DesignEmin/odaq-maps/releases/download/v1.0.0/ODAQ-Maps-v1.0.0-release.apk" download class="btn btn-primary" data-i18n="btnDownloadNow">ODAQ MAPS v1.0.0 APK İndir</a>
+            </div>
+          </div>
+
+          <div class="glass-card">
+            <h3 data-i18n="specTitle">Sistem Gereksinimleri &amp; Sürüm Notları</h3>
+            <table class="specs-table">
+              <tr><td data-i18n="spVer">Güncel Sürüm</td><td id="spec-version">1.0.0 (Build 10000)</td></tr>
+              <tr><td data-i18n="spPkg">Paket Adı</td><td>com.odaq.maps</td></tr>
+              <tr><td data-i18n="spOs">Minimum Android</td><td>Android 8.0 (API 26) — Target API 35</td></tr>
+              <tr><td data-i18n="spSign">İmzalama</td><td>RSA-4096 APK Signature v1/v2/v3</td></tr>
+              <tr><td data-i18n="spUpd">Güncelleme</td><td>HTTPS JSON Manifest + SHA-256 Doğrulama</td></tr>
+              <tr><td data-i18n="spDate">Yayın Tarihi</td><td id="spec-date">2026-12-15</td></tr>
+            </table>
+            <p style="margin-top: 14px; font-size: 13.5px; color: var(--slate-300);" data-i18n="releaseNotesText">
+              <strong>v1.0.0 İlk Kararlı Sürüm:</strong> MapLibre Native 3B vektör haritalar, OpenFreeMap, EOxCloudless uydu katmanı, Valhalla Türkçe sesli navigasyon, TomTom canlı trafik &amp; olaylar, çevrim dışı Türkiye paketleri, telefon/tablet/DeX arayüzü, ana ekran widget'ı ve SHA-256 doğrulamalı güncelleme sistemi.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Privacy Policy & Open Source Licenses -->
+    <section id="privacy" class="section">
+      <div class="container legal-grid">
+        <article class="glass-card legal-card">
+          <h3 data-i18n="privTitle">Gizlilik Politikası</h3>
+          <p data-i18n="privP1">
+            ODAQ MAPS gizlilik odaklı bir mimariyle tasarlanmıştır. Uygulamayı kullanmak için hesap açmanız gerekmez; reklam, analiz izleyicisi veya profilleme SDK'sı içermez.
+          </p>
+          <ul>
+            <li data-i18n="priv1">Favoriler, ev/iş adresleri, park yeri, yolculuk istatistikleri ve isteğe bağlı konum geçmişi yalnızca cihazınızdaki yerel SQLite veritabanında tutulur.</li>
+            <li data-i18n="priv2">Konum geçmişi varsayılan olarak kapalıdır ve tek dokunuşla silinebilir.</li>
+            <li data-i18n="priv3">Harita, arama, rota ve canlı trafik sorguları yalnızca seçtiğiniz anda ilgili açık veri veya trafik API uç noktalarına iletilir; ODAQ sunucularında saklanmaz.</li>
+            <li data-i18n="priv4">TomTom API anahtarınız cihazınızda Android Keystore destekli AES-256 şifreleme ile saklanır.</li>
+          </ul>
+        </article>
+
+        <article class="glass-card legal-card">
+          <h3 data-i18n="licTitle">Açık Kaynak Lisansları &amp; Veri Kaynakları</h3>
+          <p data-i18n="licP1">ODAQ MAPS aşağıdaki açık kaynak teknolojilere ve lisanslı veri kaynaklarına dayanır:</p>
+          <ul>
+            <li><strong>OpenStreetMap:</strong> Harita, adres ve işletme verileri © OpenStreetMap katkıda bulunanları (ODbL 1.0).</li>
+            <li><strong>MapLibre Native Android SDK:</strong> BSD-2-Clause Lisansı.</li>
+            <li><strong>OpenFreeMap:</strong> Ücretsiz açık vektör karo altyapısı (ticari kullanım izni, çevrim dışı limitlere uyumlu).</li>
+            <li><strong>Valhalla Routing Engine:</strong> MIT Lisansı (FOSSGIS açık rota sunucusu &amp; kendi sunucunuzda barındırılabilir).</li>
+            <li><strong>EOxCloudless Sentinel-2:</strong> EOX IT Services GmbH — CC BY 4.0 atıflı uydu görüntüleri.</li>
+            <li><strong>TomTom Traffic &amp; Routing API:</strong> Ücretsiz geliştirici katmanı (Türkiye TR/TUR kapsamı, kredi kartı gerekmez).</li>
+          </ul>
+        </article>
+      </div>
+    </section>
+
+    <!-- Help Center -->
+    <section id="help" class="section">
+      <div class="container">
+        <div class="section-header">
+          <h2 data-i18n="helpTitle">Yardım Merkezi</h2>
+          <p data-i18n="helpSub">Canlı trafik kurulumu, çevrim dışı haritalar, güncellemeler ve Android Auto hakkında sık sorulan sorular.</p>
+        </div>
+
+        <div class="faq-list">
+          <details class="faq-item" open>
+            <summary data-i18n="q1">Canlı trafik nasıl ücretsiz etkinleştirilir?</summary>
+            <p data-i18n="a1">
+              developer.tomtom.com adresinden kredi kartı girmeden ücretsiz geliştirici hesabı açıp API anahtarınızı alın. ODAQ MAPS içinde Ayarlar → TomTom Ücretsiz API Anahtarı bölümüne yapıştırdığınız anda Türkiye genelinde gerçek zamanlı trafik akışı, kaza/yol çalışması bildirimleri ve trafiğe göre en hızlı rota aktif olur. Kota koruması ücretli kullanıma geçmenizi engeller.
+            </p>
+          </details>
+
+          <details class="faq-item">
+            <summary data-i18n="q2">İnternet olmadan navigasyon nasıl çalışır?</summary>
+            <p data-i18n="a2">
+              Uygulama içindeki Çevrim Dışı Haritalar menüsünden istediğiniz şehri (Ankara, İstanbul, İzmir vb.) indirin. Paket; vektör harita karolarını, gerçek OSM adres/işletme dizinini ve çevrim dışı A* yol ağını cihazınıza kaydeder. İnternet kesildiğinde canlı trafiğin güncellenemediği açıkça belirtilir ancak GPS navigasyonu ve arama çalışmaya devam eder.
+            </p>
+          </details>
+
+          <details class="faq-item">
+            <summary data-i18n="q3">Yeni güncellemeleri nasıl alırım?</summary>
+            <p data-i18n="a3">
+              ODAQ MAPS içinde Ayarlar → Güncellemeleri Denetle seçeneği resmî HTTPS güncelleme dosyasını kontrol eder. Yeni sürüm bulunduğunda APK indirilir, SHA-256 imzası doğrulanır ve standart Android kurulum ekranı açılır. Android güvenlik kontrolleri hiçbir zaman atlatılmaz.
+            </p>
+          </details>
+
+          <details class="faq-item">
+            <summary data-i18n="q4">Android Auto desteği hangi koşullarda çalışır?</summary>
+            <p data-i18n="a4">
+              Google'ın Android Auto güvenlik politikaları gereği, araç içi ekran projeksiyonu yalnızca Google Play Store üzerinden otomotiv onayı almış paketlerde varsayılan olarak açılır. Doğrudan APK kurulumlarında Android Auto yalnızca geliştirici modunda ("Bilinmeyen kaynaklar") test edilebilir.
+            </p>
+          </details>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="brand">
+        <span>ODAQ MAPS</span>
+      </div>
+      <div data-i18n="footerCopy">© 2026 ODAQ. Tüm hakları saklıdır. Harita verileri © OpenStreetMap katkıda bulunanları.</div>
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

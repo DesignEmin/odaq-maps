@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ODAQ MAPS</string>
+    <string name="widget_label">ODAQ MAPS Hızlı Navigasyon</string>
+    <string name="widget_description">Ev, iş, park yeri ve hızlı arama için ODAQ MAPS kısayolu</string>
+    <string name="widget_search">Ara</string>
+    <string name="home_place">Ev</string>
+    <string name="work_place">İş</string>
+    <string name="parked_car_short">Park</string>
+    <string name="nav_channel_name">Aktif Navigasyon</string>
+    <string name="nav_channel_desc">Gerçek zamanlı adım adım sesli yönlendirme ve GPS takibi</string>
+    <string name="nav_notification_title">ODAQ MAPS Navigasyon</string>
+    <string name="nav_stop_action">Bitir</string>
+    <string name="nav_mute_action">Sesi Kapat</string>
+    <string name="nav_unmute_action">Sesi Aç</string>
+</resources>

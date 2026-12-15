@@ -56,7 +56,7 @@ class OdaqMapsApplication : Application() {
         database = OdaqMapsDatabase.getInstance(this)
         prefs = OdaqPreferences(this)
         offlineRouter = OfflineRouterEngine(this)
-        searchRepository = SearchRepository(httpClient, database.dao())
+        searchRepository = SearchRepository(httpClient, database.dao(), prefs)
         trafficRepository = TrafficRepository(httpClient, prefs)
         routingRepository = RoutingRepository(httpClient, prefs, offlineRouter)
         offlineMapManager = OfflineMapManager(this, database.dao(), httpClient, offlineRouter)

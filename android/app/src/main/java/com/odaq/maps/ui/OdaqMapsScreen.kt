@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -107,67 +108,80 @@ fun OdaqMapsScreen(
                     onEndNavigation = { viewModel.stopActiveNavigation() }
                 )
             } else {
+                val isPhoneTopSearch = !isWideScreen && state.sheetMode == MainSheetMode.SEARCH
+
                 // Floating Map Controls (Layer Switcher, Traffic Toggle, Recenter GPS)
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .statusBarsPadding()
-                        .padding(top = 14.dp, end = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    LiquidGlassPanel(isDark = isDark, shape = CircleShape) {
-                        IconButton(
-                            onClick = {
-                                val next = when (state.mapLayer) {
-                                    MapLayerType.VECTOR_3D -> MapLayerType.VECTOR_2D
-                                    MapLayerType.VECTOR_2D -> MapLayerType.SATELLITE
-                                    MapLayerType.SATELLITE -> MapLayerType.VECTOR_3D
-                                }
-                                viewModel.setMapLayer(next)
-                            },
-                            modifier = Modifier.size(46.dp)
-                        ) {
-                            Icon(Icons.Rounded.Layers, contentDescription = "Layers", tint = OdaqColors.OdaqBlue)
+                if (!isPhoneTopSearch) {
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .statusBarsPadding()
+                            .padding(top = 14.dp, end = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        LiquidGlassPanel(isDark = isDark, shape = CircleShape) {
+                            IconButton(
+                                onClick = {
+                                    val next = when (state.mapLayer) {
+                                        MapLayerType.VECTOR_3D -> MapLayerType.VECTOR_2D
+                                        MapLayerType.VECTOR_2D -> MapLayerType.SATELLITE
+                                        MapLayerType.SATELLITE -> MapLayerType.VECTOR_3D
+                                    }
+                                    viewModel.setMapLayer(next)
+                                },
+                                modifier = Modifier.size(46.dp)
+                            ) {
+                                Icon(Icons.Rounded.Layers, contentDescription = "Layers", tint = OdaqColors.OdaqBlue)
+                            }
                         }
-                    }
 
-                    LiquidGlassPanel(isDark = isDark, shape = CircleShape) {
-                        IconButton(
-                            onClick = { viewModel.setTrafficOverlayEnabled(!state.trafficOverlayEnabled) },
-                            modifier = Modifier.size(46.dp)
-                        ) {
-                            Icon(
-                                Icons.Rounded.Traffic,
-                                contentDescription = "Traffic",
-                                tint = if (state.trafficOverlayEnabled) OdaqColors.TrafficGreen else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                        LiquidGlassPanel(isDark = isDark, shape = CircleShape) {
+                            IconButton(
+                                onClick = { viewModel.setTrafficOverlayEnabled(!state.trafficOverlayEnabled) },
+                                modifier = Modifier.size(46.dp)
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Traffic,
+                                    contentDescription = "Traffic",
+                                    tint = if (state.trafficOverlayEnabled) OdaqColors.TrafficGreen else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
-                    }
 
-                    LiquidGlassPanel(isDark = isDark, shape = CircleShape) {
-                        IconButton(
-                            onClick = { viewModel.recenterOnUser() },
-                            modifier = Modifier.size(46.dp)
-                        ) {
-                            Icon(Icons.Rounded.MyLocation, contentDescription = "GPS", tint = OdaqColors.OdaqBlue)
+                        LiquidGlassPanel(isDark = isDark, shape = CircleShape) {
+                            IconButton(
+                                onClick = { viewModel.recenterOnUser() },
+                                modifier = Modifier.size(46.dp)
+                            ) {
+                                Icon(Icons.Rounded.MyLocation, contentDescription = "GPS", tint = OdaqColors.OdaqBlue)
+                            }
                         }
                     }
                 }
 
                 // Adaptive Container:
                 // - Tablet / Foldable / Samsung DeX: Dedicated independent left Liquid Glass rail (400dp)
-                // - Phone: Ergonomic one-handed bottom Liquid Glass sheet
-                val panelModifier = if (isWideScreen) {
-                    Modifier
+                // - Phone in SEARCH mode: Top-anchored full-height glass overlay above the keyboard (zero overlap!)
+                // - Phone in EXPLORE/PLACE/ROUTE/SETTINGS: Ergonomic bottom sheet lifted cleanly above keyboard via imePadding()
+                val panelModifier = when {
+                    isWideScreen -> Modifier
                         .align(Alignment.TopStart)
                         .statusBarsPadding()
                         .navigationBarsPadding()
+                        .imePadding()
                         .padding(16.dp)
                         .width(400.dp)
-                } else {
-                    Modifier
+                    isPhoneTopSearch -> Modifier
+                        .align(Alignment.TopCenter)
+                        .statusBarsPadding()
+                        .imePadding()
+                        .padding(horizontal = 10.dp, vertical = 8.dp)
+                        .fillMaxWidth()
+                    else -> Modifier
                         .align(Alignment.BottomCenter)
+                        .statusBarsPadding()
                         .navigationBarsPadding()
+                        .imePadding()
                         .padding(horizontal = 12.dp, vertical = 10.dp)
                         .fillMaxWidth()
                 }
@@ -184,6 +198,7 @@ fun OdaqMapsScreen(
                                 recentSearches = recentSearches,
                                 savedPlaces = savedPlaces,
                                 isDark = isDark,
+                                onSearchFocus = { viewModel.openSheet(MainSheetMode.SEARCH) },
                                 onQueryChange = { viewModel.updateSearchQuery(it) },
                                 onSubmitSearch = { viewModel.submitSearch() },
                                 onVoiceSearch = onVoiceSearchRequest,

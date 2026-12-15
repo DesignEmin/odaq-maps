@@ -27,8 +27,8 @@ android {
         applicationId = "com.odaq.maps"
         minSdk = 26
         targetSdk = 35
-        versionCode = 10000
-        versionName = "1.0.0"
+        versionCode = 10001
+        versionName = "1.0.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -37,7 +37,7 @@ android {
 
         buildConfigField("String", "DEFAULT_TOMTOM_API_KEY", "\"$tomtomDefaultKey\"")
         buildConfigField("String", "UPDATE_MANIFEST_URL", "\"$updateManifestUrl\"")
-        buildConfigField("String", "APP_USER_AGENT", "\"ODAQMaps/1.0.0 (com.odaq.maps; Android)\"")
+        buildConfigField("String", "APP_USER_AGENT", "\"ODAQMaps/1.0.1 (com.odaq.maps; Android)\"")
     }
 
     signingConfigs {

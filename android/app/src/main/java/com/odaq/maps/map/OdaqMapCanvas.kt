@@ -243,8 +243,11 @@ fun OdaqMapCanvas(
                 mapInstance = map
                 map.uiSettings.apply {
                     isCompassEnabled = true
+                    compassGravity = android.view.Gravity.TOP or android.view.Gravity.START
+                    setCompassMargins(36, 136, 0, 0)
                     isLogoEnabled = false
                     isAttributionEnabled = true
+                    attributionGravity = android.view.Gravity.BOTTOM or android.view.Gravity.START
                     isTiltGesturesEnabled = true
                     isRotateGesturesEnabled = true
                 }

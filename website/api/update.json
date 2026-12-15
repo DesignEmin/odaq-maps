@@ -1,12 +1,12 @@
 {
-  "versionCode": 10000,
-  "versionName": "1.0.0",
-  "apkUrl": "https://github.com/DesignEmin/odaq-maps/releases/download/v1.0.0/ODAQ-Maps-v1.0.0-release.apk",
-  "sizeBytes": 52011743,
+  "versionCode": 10001,
+  "versionName": "1.0.1",
+  "apkUrl": "https://github.com/DesignEmin/odaq-maps/releases/download/v1.0.1/ODAQ-Maps-v1.0.1-release.apk",
+  "sizeBytes": 52028226,
   "sizeLabel": "49.6 MB",
-  "sha256": "2c386b47112c7d1f87b2e5545685fe18ab8bc7fe718b642aab5d0c4ac044f17d",
+  "sha256": "5c9980a1a222482fe5c09fd4e63e2392a8c1ce0b1dbc3aa30c6a93d1977e7711",
   "releaseDate": "2026-12-15",
   "minAndroidSdk": 26,
-  "releaseNotesTr": "İlk kararlı sürüm: MapLibre Native 3B haritalar, OpenFreeMap, EOxCloudless uydu görünümü, Valhalla Türkçe sesli navigasyon, TomTom canlı trafik ve olaylar, çevrim dışı Türkiye şehir paketleri, telefon/tablet/DeX arayüzü, ana ekran widget'ı ve SHA-256 doğrulamalı güncelleme sistemi.",
-  "releaseNotesEn": "Initial stable release: MapLibre Native 3D vector maps, OpenFreeMap, EOxCloudless satellite view, Valhalla Turkish/English turn-by-turn voice navigation, TomTom live traffic & incidents, offline Türkiye city packs, adaptive phone/tablet/DeX UI, home widget, and SHA-256 verified updates."
+  "releaseNotesTr": "v1.0.1: Klavye açıkken üstte sabitlenen arama deneyimi (imePadding), 5 katmanlı paralel Türkiye & küresel arama motoru (ArcGIS Suggest+Resolve, Photon, Nominatim TR-öncelikli, Overpass yerel işletme regex, TomTom Fuzzy Search), tam ekran çentik/cutout uyumu ve yeni pusula yerleşimi.",
+  "releaseNotesEn": "v1.0.1: Keyboard-safe top-anchored search overlay (imePadding), 5-layer parallel Türkiye & global search engine (ArcGIS Suggest+Resolve, Photon, Nominatim TR-first, Overpass local business regex, TomTom Fuzzy Search), full-screen display cutout support, and clean compass placement."
 }

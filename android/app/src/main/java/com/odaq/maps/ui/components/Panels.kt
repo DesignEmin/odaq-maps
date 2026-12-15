@@ -70,7 +70,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -112,6 +118,7 @@ fun ExploreAndSearchPanel(
     recentSearches: List<RecentSearchEntity>,
     savedPlaces: List<SavedPlaceEntity>,
     isDark: Boolean,
+    onSearchFocus: () -> Unit,
     onQueryChange: (String) -> Unit,
     onSubmitSearch: () -> Unit,
     onVoiceSearch: () -> Unit,
@@ -128,50 +135,76 @@ fun ExploreAndSearchPanel(
 ) {
     val strings = OdaqStrings.of(state.language)
     val hasParkedCar = savedPlaces.any { it.type == "PARKED_CAR" }
+    val isSearchMode = state.sheetMode == MainSheetMode.SEARCH
+    val focusRequester = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+
+    LaunchedEffect(isSearchMode) {
+        if (isSearchMode) {
+            runCatching { focusRequester.requestFocus() }
+        }
+    }
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(16.dp)
+            .padding(horizontal = 14.dp, vertical = if (isSearchMode) 12.dp else 14.dp)
     ) {
-        // Brand Header Row
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            OdaqBrandMark(size = 26.dp, isDark = isDark)
-            Spacer(Modifier.width(10.dp))
-            Text(
-                text = "ODAQ MAPS",
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.1.sp,
-                fontSize = 15.sp,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Spacer(Modifier.weight(1f))
-            IconButton(onClick = onOpenOffline, modifier = Modifier.size(36.dp)) {
-                Icon(Icons.Rounded.CloudDownload, contentDescription = strings.offlineMaps, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        // Show brand header only in EXPLORE mode so SEARCH mode maximizes room above the keyboard
+        if (!isSearchMode) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                OdaqBrandMark(size = 26.dp, isDark = isDark)
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = "ODAQ MAPS",
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.1.sp,
+                    fontSize = 15.sp,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(Modifier.weight(1f))
+                IconButton(onClick = onOpenOffline, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.Rounded.CloudDownload, contentDescription = strings.offlineMaps, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                IconButton(onClick = onOpenSavedHub, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.Rounded.Bookmark, contentDescription = strings.favorites, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                IconButton(onClick = onOpenSettings, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.Rounded.Settings, contentDescription = strings.settings, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
-            IconButton(onClick = onOpenSavedHub, modifier = Modifier.size(36.dp)) {
-                Icon(Icons.Rounded.Bookmark, contentDescription = strings.favorites, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            IconButton(onClick = onOpenSettings, modifier = Modifier.size(36.dp)) {
-                Icon(Icons.Rounded.Settings, contentDescription = strings.settings, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+            Spacer(Modifier.height(10.dp))
         }
 
-        Spacer(Modifier.height(10.dp))
-
-        // Search Input with Voice Button
+        // Search Input with Back arrow in Search mode + Voice Button + Clear Button
         OutlinedTextField(
             value = state.searchQuery,
-            onValueChange = onQueryChange,
+            onValueChange = {
+                if (!isSearchMode) onSearchFocus()
+                onQueryChange(it)
+            },
             placeholder = { Text(strings.searchHint, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp) },
-            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = OdaqColors.OdaqBlue) },
+            leadingIcon = {
+                if (isSearchMode) {
+                    IconButton(onClick = {
+                        focusManager.clearFocus()
+                        keyboardController?.hide()
+                        onCloseSearch()
+                    }) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = MaterialTheme.colorScheme.onSurface)
+                    }
+                } else {
+                    Icon(Icons.Rounded.Search, contentDescription = null, tint = OdaqColors.OdaqBlue)
+                }
+            },
             trailingIcon = {
                 Row {
                     if (state.searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { onQueryChange(""); onCloseSearch() }) {
+                        IconButton(onClick = { onQueryChange("") }) {
                             Icon(Icons.Rounded.Close, contentDescription = null)
                         }
                     }
@@ -183,96 +216,158 @@ fun ExploreAndSearchPanel(
             singleLine = true,
             shape = RoundedCornerShape(16.dp),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { onSubmitSearch() }),
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        Spacer(Modifier.height(10.dp))
-
-        // Quick Shortcuts: Home, Work, Parked Car
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            QuickShortcutChip(Icons.Rounded.Home, strings.home, onQuickHome, Modifier.weight(1f))
-            QuickShortcutChip(Icons.Rounded.Work, strings.work, onQuickWork, Modifier.weight(1f))
-            QuickShortcutChip(
-                Icons.Rounded.LocalParking,
-                if (hasParkedCar) strings.navigateToCar else strings.parkedCar,
-                if (hasParkedCar) onNavParkedCar else onSaveParkedCar,
-                Modifier.weight(1.2f)
-            )
-        }
-
-        Spacer(Modifier.height(10.dp))
-
-        // Nearby Categories Row (Restoran, Kafe, Eczane, Hastane, AVM, Benzinlik)
-        Row(
+            keyboardActions = KeyboardActions(onSearch = {
+                onSubmitSearch()
+                keyboardController?.hide()
+            }),
             modifier = Modifier
                 .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            PoiCategory.entries.forEach { cat ->
-                val selected = state.activeCategory == cat
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (selected) OdaqColors.OdaqBlue else MaterialTheme.colorScheme.surfaceVariant)
-                        .clickable { onCategoryClick(cat) }
-                        .padding(horizontal = 12.dp, vertical = 7.dp)
-                ) {
-                    Text(
-                        text = if (state.language == AppLanguage.TURKISH) cat.trLabel else cat.enLabel,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface
-                    )
+                .focusRequester(focusRequester)
+                .onFocusChanged { focusState ->
+                    if (focusState.isFocused && !isSearchMode) {
+                        onSearchFocus()
+                    }
+                }
+        )
+
+        if (!isSearchMode) {
+            Spacer(Modifier.height(10.dp))
+
+            // Quick Shortcuts: Home, Work, Parked Car
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                QuickShortcutChip(Icons.Rounded.Home, strings.home, onQuickHome, Modifier.weight(1f))
+                QuickShortcutChip(Icons.Rounded.Work, strings.work, onQuickWork, Modifier.weight(1f))
+                QuickShortcutChip(
+                    Icons.Rounded.LocalParking,
+                    if (hasParkedCar) strings.navigateToCar else strings.parkedCar,
+                    if (hasParkedCar) onNavParkedCar else onSaveParkedCar,
+                    Modifier.weight(1.2f)
+                )
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            // Nearby Categories Row (Restoran, Kafe, Eczane, Hastane, AVM, Benzinlik)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                PoiCategory.entries.forEach { cat ->
+                    val selected = state.activeCategory == cat
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (selected) OdaqColors.OdaqBlue else MaterialTheme.colorScheme.surfaceVariant)
+                            .clickable { onCategoryClick(cat) }
+                            .padding(horizontal = 12.dp, vertical = 7.dp)
+                    ) {
+                        Text(
+                            text = if (state.language == AppLanguage.TURKISH) cat.trLabel else cat.enLabel,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface
+                        )
+                    }
                 }
             }
-        }
 
-        // Traffic status micro-bar (transparent, honest, never faked)
-        Spacer(Modifier.height(10.dp))
-        TrafficStatusStrip(state = state, onOpenSettings = onOpenSettings)
-
-        // Search Results or Recent Searches
-        if (state.sheetMode == MainSheetMode.SEARCH) {
+            // Traffic status micro-bar
             Spacer(Modifier.height(10.dp))
+            TrafficStatusStrip(state = state, onOpenSettings = onOpenSettings)
+        } else {
+            // Compact category chips inside active Search mode
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                PoiCategory.entries.forEach { cat ->
+                    val selected = state.activeCategory == cat
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (selected) OdaqColors.OdaqBlue else MaterialTheme.colorScheme.surfaceVariant)
+                            .clickable {
+                                keyboardController?.hide()
+                                onCategoryClick(cat)
+                            }
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = if (state.language == AppLanguage.TURKISH) cat.trLabel else cat.enLabel,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+            }
+
+            // Full scrollable Search Results or Recent Searches cleanly visible above keyboard
+            Spacer(Modifier.height(8.dp))
             if (state.isSearching) {
-                Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = OdaqColors.OdaqBlue, modifier = Modifier.size(28.dp))
+                Box(Modifier.fillMaxWidth().padding(18.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = OdaqColors.OdaqBlue, modifier = Modifier.size(26.dp))
                 }
             } else if (state.searchResults.isNotEmpty()) {
-                LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp)) {
+                LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
                     items(state.searchResults, key = { it.id }) { place ->
                         PlaceRowItem(place = place, language = state.language) {
+                            focusManager.clearFocus()
+                            keyboardController?.hide()
                             onSelectPlace(place)
                         }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
                     }
                 }
             } else if (state.searchQuery.length >= 2) {
-                Text(
-                    text = strings.noResults,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 13.sp,
-                    modifier = Modifier.padding(vertical = 14.dp)
-                )
+                Column(modifier = Modifier.padding(vertical = 12.dp)) {
+                    Text(
+                        text = strings.noResults,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                    if (state.tomTomApiKey.isBlank()) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = if (state.language == AppLanguage.TURKISH)
+                                "İpucu: Daha geniş sanayi/işletme araması için Ayarlar'dan ücretsiz TomTom API anahtarı ekleyebilirsiniz."
+                            else
+                                "Tip: Add a free TomTom API key in Settings for broader commercial business search.",
+                            color = OdaqColors.OdaqBlue,
+                            fontSize = 11.5.sp,
+                            modifier = Modifier.clickable {
+                                focusManager.clearFocus()
+                                keyboardController?.hide()
+                                onOpenSettings()
+                            }
+                        )
+                    }
+                }
             } else if (recentSearches.isNotEmpty()) {
                 Text(
                     text = strings.recentSearches,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(bottom = 6.dp)
+                    modifier = Modifier.padding(bottom = 4.dp)
                 )
-                LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp)) {
+                LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp)) {
                     items(recentSearches, key = { it.query }) { rec ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable {
+                                    focusManager.clearFocus()
+                                    keyboardController?.hide()
                                     onSelectPlace(
                                         PlaceResult(
                                             id = "rec_${rec.lat}_${rec.lon}",

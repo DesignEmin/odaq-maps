@@ -153,4 +153,48 @@ class GeoMathTest {
         val turkeyOverviewTiles = GeoMath.estimateTileCount(35.80, 25.60, 42.15, 44.85, 4, 9)
         assertTrue("Turkey overview tile count $turkeyOverviewTiles exceeded 3000 limit", turkeyOverviewTiles <= 3000)
     }
+
+    @Test
+    fun ankaraKazanSearchSelectsBusinessShardsAndMatchesSynonymsAndGeoBox() {
+        val shards = setOf("an_", "ank", "ka_", "kaz", "fi", "fil", "met", "ke", "kes")
+        val split2 = setOf("an", "ka", "fi", "me", "ke")
+
+        // "ankara kazan file metal" must prioritize "fil" & "met" instead of only "ank" & "kaz"
+        val picked = SearchRepository.selectOvertureShardKeys(
+            listOf("ankara", "kazan", "file", "metal"),
+            shards,
+            split2
+        )
+        assertTrue("Expected 'fil' shard in $picked", "fil" in picked)
+        assertTrue("Expected 'met' shard in $picked", "met" in picked)
+
+        // Synonym matching: "kazan" <-> "kahramankazan"
+        assertTrue(SearchRepository.tokenMatchesText("kazan", "saray mahallesi 185 cadde kahramankazan ankara"))
+        assertTrue(SearchRepository.tokenMatchesText("kahramankazan", "saray 185 cad kazan ankara"))
+
+        // Geo hint prioritizes specific district ("kazan") over province ("ankara")
+        val hint = SearchRepository.detectTurkishGeoHint("ankara kazan file metal")
+        assertNotNull(hint)
+        assertEquals("kazan", hint!!.key)
+        assertTrue(hint.isDistrict)
+        assertTrue(hint.contains(40.04101, 32.63550))
+
+        // Overpass regex strips city/district tokens so OSM name matching finds "File Metal"
+        val overpassRx = SearchRepository.buildOverpassPosixRegex("ankara kazan file metal")
+        assertFalse(overpassRx.contains("ankara"))
+        assertFalse(overpassRx.contains("kazan"))
+        assertTrue(Regex(overpassRx, RegexOption.IGNORE_CASE).containsMatchIn("File Metal Yapı Sanayi A.Ş"))
+
+        // Ranking puts File Metal in Kahramankazan #1 even when a File Market is closer in Etimesgut
+        val etimesgutUser = GeoPoint(39.9460, 32.6650)
+        val fileMarket = PlaceResult("fm", "File Market", "Ahi Mesut, Kürşat Caddesi, Etimesgut, Ankara", 39.9510, 32.6680, distanceMeters = 950.0)
+        val fileMetal = PlaceResult("fmet", "File Metal Yapı Sanayi A.Ş", "Saray Mah., 185. Cadde No: 3A, 06980 Kahramankazan, Ankara", 40.04101, 32.63550, phone = "+90 532 712 7603", distanceMeters = 12000.0)
+        val ranked = SearchRepository.rankAndDedupe(
+            query = "ankara kazan file metal",
+            userOrigin = etimesgutUser,
+            primary = listOf(fileMarket, fileMetal),
+            secondary = emptyList()
+        )
+        assertEquals("fmet", ranked.first().id)
+    }
 }

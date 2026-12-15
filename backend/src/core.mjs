@@ -206,7 +206,10 @@ export function createDefaultState() {
     secrets: {
       tomtomApiKeyEnc: "",
       tomtomKeyMasked: "",
-      tomtomKeyUpdatedAt: null
+      tomtomKeyUpdatedAt: null,
+      googlePlacesApiKeyEnc: "",
+      googlePlacesKeyMasked: "",
+      googlePlacesKeyUpdatedAt: null
     },
     limits: {
       dailyNonTileCap: 2000,
@@ -237,15 +240,15 @@ export function createDefaultState() {
       maintenanceMessageEn: "ODAQ MAPS is undergoing maintenance. Offline maps and basic GPS remain available."
     },
     release: {
-      versionCode: 30000,
-      versionName: "3.0.0",
-      apkUrl: "https://github.com/DesignEmin/odaq-maps/releases/download/v3.0.0/ODAQ-Maps-v3.0.0-release.apk",
+      versionCode: 30001,
+      versionName: "3.0.1",
+      apkUrl: "https://github.com/DesignEmin/odaq-maps/releases/download/v3.0.1/ODAQ-Maps-v3.0.1-release.apk",
       sizeLabel: "50.4 MB",
-      sha256: "30bcfbd6528a314fc3f43c2e5c6ad6f8c8e147e938a04c8dbb61a176a38e7e24",
+      sha256: "022188f6dc869793fa192b8dd0768ed0c9214590301c4b9346c28f8ac7ef4954",
       releaseDate: today,
       minAndroidSdk: 26,
-      releaseNotesTr: "v2.0.0 Premium UI/UX 2.0: Yeni ODAQ MAPS simgesi, Liquid Glass + AMOLED tema, 3 kademeli ana panel, yeni ODAQ harita stili, yenilenmiş navigasyon ekranı ve sunucu taraflı TomTom canlı trafik.",
-      releaseNotesEn: "v2.0.0 Premium UI/UX 2.0: New ODAQ MAPS icon, Liquid Glass + AMOLED theme, 3-level home sheet, redesigned ODAQ map style, new navigation HUD, and server-side TomTom live traffic."
+      releaseNotesTr: "v3.0.1: 1,90 Milyon Türkiye İşletme İndeksi, 120 sonuç kesme düzeltmesi, il/ilçe akıllı parça seçimi, Kazan ↔ Kahramankazan eşleşmesi ve sunucu taraflı Google Places/TomTom proxy.",
+      releaseNotesEn: "v3.0.1: 1.90M Türkiye Business Index, full-shard scan fix, business-first shard selection, Kazan ↔ Kahramankazan matching, and server-side Google Places/TomTom proxy."
     },
     stats: {
       totalDownloads: 0,
@@ -485,6 +488,60 @@ async function fetchTomTomWithFallback(urls, apiKey, acceptBinary = false) {
   return { ok: false, status: lastError?.status || 502, error: lastError?.text || "Upstream unavailable" };
 }
 
+// --- Optional Google Places API (New) Helper (strictly server-side, free-quota capped) ---
+async function fetchGooglePlacesTextSearch(query, lat, lon, lang, limit, apiKey) {
+  try {
+    const body = {
+      textQuery: query,
+      languageCode: (lang || "tr-TR").split("-")[0],
+      regionCode: "TR",
+      pageSize: Math.min(20, Math.max(1, Number(limit) || 12))
+    };
+    if (lat && lon && Number.isFinite(Number(lat)) && Number.isFinite(Number(lon))) {
+      body.locationBias = {
+        circle: {
+          center: { latitude: Number(lat), longitude: Number(lon) },
+          radius: 35000.0
+        }
+      };
+    }
+    const res = await fetch("https://places.googleapis.com/v1/places:searchText", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Goog-Api-Key": apiKey,
+        "X-Goog-FieldMask": "places.id,places.displayName,places.formattedAddress,places.location,places.primaryTypeDisplayName,places.internationalPhoneNumber,places.websiteUri"
+      },
+      body: JSON.stringify(body)
+    });
+    if (!res.ok) {
+      return { ok: false, status: res.status, error: (await res.text()).slice(0, 220), results: [] };
+    }
+    const data = await res.json();
+    const places = Array.isArray(data.places) ? data.places : [];
+    const results = places.map(p => ({
+      id: `gp_${p.id || ""}`,
+      type: "POI",
+      position: {
+        lat: p.location?.latitude,
+        lon: p.location?.longitude
+      },
+      poi: {
+        name: p.displayName?.text || "",
+        phone: p.internationalPhoneNumber || undefined,
+        url: p.websiteUri || undefined,
+        categories: p.primaryTypeDisplayName?.text ? [p.primaryTypeDisplayName.text] : []
+      },
+      address: {
+        freeformAddress: p.formattedAddress || ""
+      }
+    })).filter(r => Number.isFinite(r.position.lat) && Number.isFinite(r.position.lon) && r.poi.name);
+    return { ok: true, status: 200, results };
+  } catch (err) {
+    return { ok: false, status: 502, error: String(err.message || err), results: [] };
+  }
+}
+
 // --- Main HTTP Request Handler ---
 export async function handleOdaqRequest(request, env, storage) {
   const url = new URL(request.url);
@@ -515,6 +572,11 @@ export async function handleOdaqRequest(request, env, storage) {
       state.secrets.tomtomKeyMasked = maskApiKey(env.INITIAL_TOMTOM_API_KEY);
       state.secrets.tomtomKeyUpdatedAt = new Date().toISOString();
     }
+    if (env.INITIAL_GOOGLE_PLACES_API_KEY) {
+      state.secrets.googlePlacesApiKeyEnc = await encryptSecret(env.INITIAL_GOOGLE_PLACES_API_KEY, masterSecret);
+      state.secrets.googlePlacesKeyMasked = maskApiKey(env.INITIAL_GOOGLE_PLACES_API_KEY);
+      state.secrets.googlePlacesKeyUpdatedAt = new Date().toISOString();
+    }
     stateDirty = true;
   }
 
@@ -532,7 +594,8 @@ export async function handleOdaqRequest(request, env, storage) {
 
     if (path === "/v1/config" && request.method === "GET") {
       if (await trackAnonymousDevice(state, request)) stateDirty = true;
-      const hasKey = Boolean(state.secrets.tomtomApiKeyEnc);
+      const hasTomTom = Boolean(state.secrets.tomtomApiKeyEnc);
+      const hasGooglePlaces = Boolean(state.secrets.googlePlacesApiKeyEnc);
       const quotaOk = hasQuota(state, false);
       const tileQuotaOk = hasQuota(state, true);
       if (stateDirty) await storage.save(state);
@@ -541,16 +604,16 @@ export async function handleOdaqRequest(request, env, storage) {
         maintenanceMessageTr: state.features.maintenanceMessageTr,
         maintenanceMessageEn: state.features.maintenanceMessageEn,
         features: {
-          liveTraffic: state.features.liveTrafficEnabled && hasKey && quotaOk,
-          liveTrafficTiles: state.features.liveTrafficEnabled && hasKey && tileQuotaOk,
-          orbisRouting: state.features.orbisRoutingEnabled && hasKey && quotaOk,
-          orbisSearch: state.features.orbisSearchEnabled && hasKey && quotaOk,
+          liveTraffic: state.features.liveTrafficEnabled && hasTomTom && quotaOk,
+          liveTrafficTiles: state.features.liveTrafficEnabled && hasTomTom && tileQuotaOk,
+          orbisRouting: state.features.orbisRoutingEnabled && hasTomTom && quotaOk,
+          orbisSearch: state.features.orbisSearchEnabled && (hasTomTom || hasGooglePlaces) && quotaOk,
           satellite: state.features.satelliteEnabled,
           offlineMaps: state.features.offlineMapsEnabled
         },
         trafficStatus: !state.features.liveTrafficEnabled
           ? "DISABLED"
-          : !hasKey
+          : !hasTomTom
             ? "UNCONFIGURED"
             : !quotaOk
               ? "QUOTA_EXCEEDED"
@@ -570,14 +633,14 @@ export async function handleOdaqRequest(request, env, storage) {
     }
 
     if (path === "/v1/download" && request.method === "GET") {
-      const ver = state.release.versionName || "3.0.0";
+      const ver = state.release.versionName || "3.0.1";
       state.stats.totalDownloads++;
       state.stats.downloadsByVersion[ver] = (state.stats.downloadsByVersion[ver] || 0) + 1;
       await storage.save(state);
       return Response.redirect(state.release.apkUrl, 302);
     }
 
-    // Rate-limit all proxied TomTom Orbis endpoints
+    // Rate-limit all proxied TomTom Orbis & Google Places endpoints
     if (path.startsWith("/v1/orbis/")) {
       if (await trackAnonymousDevice(state, request)) stateDirty = true;
 
@@ -592,12 +655,18 @@ export async function handleOdaqRequest(request, env, storage) {
         return jsonResp({ error: "RATE_LIMITED", message: "Too many requests" }, 429, cors);
       }
 
-      if (!state.secrets.tomtomApiKeyEnc) {
+      const isSearchRoute = path === "/v1/orbis/search";
+      if (!state.secrets.tomtomApiKeyEnc && !(isSearchRoute && state.secrets.googlePlacesApiKeyEnc)) {
         if (stateDirty) await storage.save(state);
         return jsonResp({ error: "TOMTOM_NOT_CONFIGURED", fallback: true }, 503, cors);
       }
 
-      const apiKey = await decryptSecret(state.secrets.tomtomApiKeyEnc, masterSecret);
+      const apiKey = state.secrets.tomtomApiKeyEnc
+        ? await decryptSecret(state.secrets.tomtomApiKeyEnc, masterSecret)
+        : "";
+      const googlePlacesKey = state.secrets.googlePlacesApiKeyEnc
+        ? await decryptSecret(state.secrets.googlePlacesApiKeyEnc, masterSecret)
+        : "";
 
       // 1a. TomTom Orbis Traffic Flow Tiles (/v1/orbis/traffic/tile/{z}/{x}/{y}.png)
       const tileMatch = path.match(/^\/v1\/orbis\/traffic\/tile\/(\d+)\/(\d+)\/(\d+)\.png$/);
@@ -759,23 +828,46 @@ export async function handleOdaqRequest(request, env, storage) {
           await storage.save(state);
           return jsonResp({ error: "QUOTA_EXCEEDED", fallback: true }, 429, cors);
         }
-        const inTr = (!lat || !lon) || (Number(lat) >= 35.5 && Number(lat) <= 42.5 && Number(lon) >= 25.5 && Number(lon) <= 45.0);
-        const geo = (lat && lon) ? `&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}` : "";
-        const countryBias = inTr ? "&countrySet=TR" : "";
-        const encQ = encodeURIComponent(q);
-        const up = await fetchTomTomWithFallback([
-          `https://api.tomtom.com/maps/orbis/places/search/${encQ}.json?apiVersion=1&typeahead=true&limit=${limit}&language=${encodeURIComponent(lang)}${geo}${countryBias}`,
-          `https://api.tomtom.com/search/2/search/${encQ}.json?typeahead=true&limit=${limit}&maxFuzzyLevel=3&idxSet=POI,PAD,Addr,Str,Geo&language=${encodeURIComponent(lang)}${geo}${countryBias}`
-        ], apiKey, false);
-        recordQuotaUsage(state, false, "search");
-        if (!up.ok) {
-          pushErrorLog(state, "search", up.status, up.error);
-          await storage.save(state);
-          return jsonResp({ error: "UPSTREAM_ERROR", status: up.status, fallback: true }, up.status === 429 ? 429 : 502, cors);
+        const mergedResults = [];
+        let lastErr = null;
+        if (googlePlacesKey) {
+          const gp = await fetchGooglePlacesTextSearch(q, lat, lon, lang, limit, googlePlacesKey);
+          recordQuotaUsage(state, false, "search");
+          if (gp.ok) {
+            mergedResults.push(...gp.results);
+          } else {
+            lastErr = gp;
+            pushErrorLog(state, "google_places_search", gp.status, gp.error);
+          }
         }
-        setCached(cacheKey, up.body, "application/json", 300_000);
+        if (apiKey) {
+          const inTr = (!lat || !lon) || (Number(lat) >= 35.5 && Number(lat) <= 42.5 && Number(lon) >= 25.5 && Number(lon) <= 45.0);
+          const geo = (lat && lon) ? `&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}` : "";
+          const countryBias = inTr ? "&countrySet=TR" : "";
+          const encQ = encodeURIComponent(q);
+          const up = await fetchTomTomWithFallback([
+            `https://api.tomtom.com/maps/orbis/places/search/${encQ}.json?apiVersion=1&typeahead=true&limit=${limit}&language=${encodeURIComponent(lang)}${geo}${countryBias}`,
+            `https://api.tomtom.com/search/2/search/${encQ}.json?typeahead=true&limit=${limit}&maxFuzzyLevel=3&idxSet=POI,PAD,Addr,Str,Geo&language=${encodeURIComponent(lang)}${geo}${countryBias}`
+          ], apiKey, false);
+          recordQuotaUsage(state, false, "search");
+          if (up.ok) {
+            try {
+              const parsed = JSON.parse(up.body);
+              if (Array.isArray(parsed.results)) mergedResults.push(...parsed.results);
+            } catch {}
+          } else {
+            lastErr = up;
+            pushErrorLog(state, "search", up.status, up.error);
+          }
+        }
+        if (mergedResults.length === 0 && lastErr && !lastErr.ok) {
+          await storage.save(state);
+          return jsonResp({ error: "UPSTREAM_ERROR", status: lastErr.status, fallback: true }, lastErr.status === 429 ? 429 : 502, cors);
+        }
+        const outJson = JSON.stringify({ results: mergedResults });
+        setCached(cacheKey, outJson, "application/json", 300_000);
         await storage.save(state);
-        return new Response(up.body, {
+        return new Response(outJson, {
           status: 200,
           headers: { ...cors, "Content-Type": "application/json; charset=utf-8", "X-ODAQ-Cache": "MISS" }
         });
@@ -923,6 +1015,11 @@ export async function handleOdaqRequest(request, env, storage) {
             maskedKey: state.secrets.tomtomKeyMasked || "",
             updatedAt: state.secrets.tomtomKeyUpdatedAt
           },
+          googlePlaces: {
+            configured: Boolean(state.secrets.googlePlacesApiKeyEnc),
+            maskedKey: state.secrets.googlePlacesKeyMasked || "",
+            updatedAt: state.secrets.googlePlacesKeyUpdatedAt
+          },
           limits: state.limits,
           usage: {
             ...state.usage,
@@ -969,6 +1066,32 @@ export async function handleOdaqRequest(request, env, storage) {
         state.secrets.tomtomKeyUpdatedAt = new Date().toISOString();
         responseCache.clear();
         pushAlert(state, "warning", "API_KEY_REMOVED", "TomTom API anahtarı kaldırıldı. Uygulamalar açık kaynak yedek motorlarla çalışmaya devam eder.", "TomTom API key removed. Clients fall back to open-source routing.");
+        await storage.save(state);
+        return jsonResp({ ok: true }, 200, cors);
+      }
+
+      // Add or Replace Google Places API (New) Key (encrypted immediately; active instantly for all users)
+      if (path === "/admin/google-places-key" && request.method === "PUT") {
+        const body = await request.json().catch(() => ({}));
+        const rawKey = String(body.apiKey || "").trim();
+        if (rawKey.length < 10) return jsonResp({ error: "INVALID_API_KEY_FORMAT" }, 400, cors);
+
+        state.secrets.googlePlacesApiKeyEnc = await encryptSecret(rawKey, masterSecret);
+        state.secrets.googlePlacesKeyMasked = maskApiKey(rawKey);
+        state.secrets.googlePlacesKeyUpdatedAt = new Date().toISOString();
+        responseCache.clear();
+        pushAlert(state, "info", "GOOGLE_PLACES_KEY_ROTATED", "Google Places API anahtarı güncellendi ve tüm kullanıcılar için anında etkinleştirildi.", "Google Places API key updated and immediately active for all clients.");
+        await storage.save(state);
+        return jsonResp({ ok: true, maskedKey: state.secrets.googlePlacesKeyMasked, updatedAt: state.secrets.googlePlacesKeyUpdatedAt }, 200, cors);
+      }
+
+      // Remove Google Places API Key
+      if (path === "/admin/google-places-key" && request.method === "DELETE") {
+        state.secrets.googlePlacesApiKeyEnc = "";
+        state.secrets.googlePlacesKeyMasked = "";
+        state.secrets.googlePlacesKeyUpdatedAt = new Date().toISOString();
+        responseCache.clear();
+        pushAlert(state, "warning", "GOOGLE_PLACES_KEY_REMOVED", "Google Places API anahtarı kaldırıldı. Uygulamalar Overture 1.9M + OSM + ArcGIS ile çalışmaya devam eder.", "Google Places API key removed.");
         await storage.save(state);
         return jsonResp({ ok: true }, 200, cors);
       }

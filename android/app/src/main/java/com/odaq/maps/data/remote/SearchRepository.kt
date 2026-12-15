@@ -137,25 +137,26 @@ class SearchRepository(
             }
         }
 
-        val secondaryMapBias = if (
-            near != null &&
-            mapCenter != null &&
-            GeoMath.distanceMeters(near, mapCenter) > 4_000.0
-        ) mapCenter else null
+        val queryGeoHint = detectTurkishGeoHint(trimmed)
+        val secondaryMapBias = when {
+            queryGeoHint != null -> queryGeoHint.center
+            near != null && mapCenter != null && GeoMath.distanceMeters(near, mapCenter) > 4_000.0 -> mapCenter
+            else -> null
+        }
 
-        // 3. Automatic widest-coverage parallel fan-out (Overture 1.3M+ TR + TomTom Orbis + ArcGIS + Photon + Nominatim + Overpass + Wikipedia)
+        // 3. Automatic widest-coverage parallel fan-out (Overture 1.9M+ TR + TomTom Orbis / Google Places Proxy + ArcGIS + Photon + Nominatim + Overpass + Wikipedia)
         val combinedOnline = coroutineScope {
             val overtureDef = async {
                 if (trimmed.length >= 2) {
-                    withTimeoutOrNull(4200L) {
-                        runCatching { queryOvertureTurkeyPlaces(trimmed, distanceAnchor) }
+                    withTimeoutOrNull(5200L) {
+                        runCatching { queryOvertureTurkeyPlaces(trimmed, distanceAnchor, queryGeoHint) }
                             .getOrDefault(emptyList())
                     }.orEmpty()
                 } else emptyList()
             }
             val tomtomDef = async {
                 if (orbisEnabled) {
-                    runCatching { queryProxyOrbisSearch(trimmed, biasPoint, distanceAnchor, language) }
+                    runCatching { queryProxyOrbisSearch(trimmed, queryGeoHint?.center ?: biasPoint, distanceAnchor, language) }
                         .getOrDefault(emptyList())
                 } else emptyList()
             }
@@ -165,15 +166,15 @@ class SearchRepository(
                 }.getOrDefault(emptyList())
             }
             val photonDef = async {
-                runCatching { queryPhoton(trimmed, biasPoint, distanceAnchor) }
+                runCatching { queryPhoton(trimmed, queryGeoHint?.center ?: biasPoint, distanceAnchor) }
                     .getOrDefault(emptyList())
             }
             val nominatimDef = async {
-                runCatching { queryNominatimSmart(trimmed, biasPoint, distanceAnchor, language) }
+                runCatching { queryNominatimSmart(trimmed, queryGeoHint?.center ?: biasPoint, distanceAnchor, language) }
                     .getOrDefault(emptyList())
             }
             val overpassDef = async {
-                val overpassCenter = mapCenter ?: near
+                val overpassCenter = queryGeoHint?.center ?: mapCenter ?: near
                 if (trimmed.length >= 3 && overpassCenter != null) {
                     withTimeoutOrNull(4800L) {
                         runCatching { queryOverpassByName(trimmed, overpassCenter, distanceAnchor, 45_000) }
@@ -203,12 +204,15 @@ class SearchRepository(
     }
 
     /**
-     * Queries ODAQ's hosted Overture Maps 2026-11 Türkiye Places CDN (1.3M+ real Turkish businesses).
-     * Automatically fetches the 1-2 matching prefix shards (gzipped ~40-150 KB over Fastly CDN) and caches in memory.
+     * Queries ODAQ's hosted Overture Maps 2026-11 Türkiye Places CDN (1.9M+ real Turkish businesses).
+     * Automatically prioritizes business-name tokens over province/district tokens when choosing shards,
+     * scans every shard completely (never truncating west-to-east before Ankara/east), and supports
+     * Turkish province/district bounding-box + synonym matching (e.g. "kazan" <-> "kahramankazan").
      */
     private suspend fun queryOvertureTurkeyPlaces(
         query: String,
-        distanceAnchor: GeoPoint?
+        distanceAnchor: GeoPoint?,
+        queryGeoHint: TrGeoHint? = detectTurkishGeoHint(query)
     ): List<PlaceResult> = coroutineScope {
         val meta = loadOvertureIndexMeta() ?: return@coroutineScope emptyList()
         val folded = foldTurkish(query)
@@ -216,10 +220,8 @@ class SearchRepository(
         val coreTokens = allTokens.filter { it !in TR_ADMIN_FILLERS }.ifEmpty { allTokens }
         if (coreTokens.isEmpty()) return@coroutineScope emptyList()
 
-        // Resolve up to 2 unique shards (handles both "kessan metal" and reversed "ankara kessan")
-        val shardKeys = coreTokens.take(2)
-            .mapNotNull { resolveOvertureShard(it, meta.shards, meta.split2) }
-            .distinct()
+        // Prioritize non-geographic business-name tokens first so "ankara kazan file metal" loads fi/fil + met shards!
+        val shardKeys = selectOvertureShardKeys(coreTokens, meta.shards, meta.split2)
         if (shardKeys.isEmpty()) return@coroutineScope emptyList()
 
         val shardLines = shardKeys.map { key ->
@@ -228,18 +230,34 @@ class SearchRepository(
 
         if (shardLines.isEmpty()) return@coroutineScope emptyList()
 
+        val businessTokens = coreTokens.filter { it !in TR_GEO_HINTS }
+        val geoTokens = coreTokens.filter { it in TR_GEO_HINTS }
+        val rankAnchor = queryGeoHint?.center ?: distanceAnchor
+
         val matched = ArrayList<PlaceResult>(64)
         for (line in shardLines) {
             val cols = line.split('\t')
             if (cols.size < 7) continue
             val name = cols[0]
             val addr = cols[1]
-            val nameFold = foldTurkish(name)
-            val hay = "$nameFold ${foldTurkish(addr)}"
-            if (!coreTokens.all { hay.contains(it) }) continue
-
             val lat = cols[5].toDoubleOrNull() ?: continue
             val lon = cols[6].toDoubleOrNull() ?: continue
+
+            val nameFold = foldTurkish(name)
+            val hay = "$nameFold ${foldTurkish(addr)}"
+
+            // Every non-geo business token must match text (or Turkish synonym)
+            if (businessTokens.isNotEmpty() && !businessTokens.all { tok -> tokenMatchesText(tok, hay) }) {
+                continue
+            }
+            // Every geo token (city/district) matches if EITHER in text/synonym OR coordinates lie inside that region's bbox!
+            if (geoTokens.isNotEmpty() && !geoTokens.all { tok ->
+                    tokenMatchesText(tok, hay) || (TR_GEO_HINTS[tok]?.contains(lat, lon) == true)
+                }
+            ) {
+                continue
+            }
+
             val cat = cols[2]
             val phone = cols[3].takeIf { it.isNotBlank() }
             val web = cols[4].takeIf { it.isNotBlank() }
@@ -258,16 +276,22 @@ class SearchRepository(
                     isOffline = false
                 )
             )
-            if (matched.size >= 120) break
         }
 
-        // Pre-sort Overture matches by proximity + exactness and return top 30 to merger
+        // Rank across the ENTIRE scanned shard (no west-to-east truncation!)
+        val bizPhrase = businessTokens.joinToString(" ")
         matched.sortedBy { p ->
             val nf = foldTurkish(p.name)
-            val exactBonus = if (nf == folded || nf.startsWith(folded)) -500.0 else 0.0
-            val distKm = (p.distanceMeters ?: 200_000.0) / 1000.0
-            exactBonus + ln(distKm + 1.0) * 65.0
-        }.take(30)
+            val exactBonus = when {
+                nf == folded || (bizPhrase.isNotEmpty() && nf == bizPhrase) -> -900.0
+                nf.startsWith(folded) || (bizPhrase.isNotEmpty() && nf.startsWith(bizPhrase)) -> -650.0
+                bizPhrase.isNotEmpty() && nf.contains(bizPhrase) -> -450.0
+                else -> 0.0
+            }
+            val geoBonus = if (queryGeoHint != null && queryGeoHint.contains(p.lat, p.lon)) -550.0 else 0.0
+            val distKm = (rankAnchor?.let { GeoMath.distanceMeters(it.lat, it.lon, p.lat, p.lon) } ?: 200_000.0) / 1000.0
+            exactBonus + geoBonus + ln(distKm + 1.0) * 65.0
+        }.take(40)
     }
 
     private suspend fun loadOvertureIndexMeta(): OvertureIndexMeta? {
@@ -1056,6 +1080,19 @@ class SearchRepository(
     companion object {
         private const val OVERTURE_CDN_BASE = "https://designemin.github.io/odaq-maps/places-tr"
 
+        data class TrGeoHint(
+            val key: String,
+            val center: GeoPoint,
+            val minLat: Double,
+            val maxLat: Double,
+            val minLon: Double,
+            val maxLon: Double,
+            val isDistrict: Boolean = false
+        ) {
+            fun contains(lat: Double, lon: Double): Boolean =
+                lat in minLat..maxLat && lon in minLon..maxLon
+        }
+
         private val TR_ADMIN_FILLERS = setOf(
             "mahallesi", "mahalle", "mah", "mh",
             "caddesi", "cadde", "cad", "cd",
@@ -1063,6 +1100,171 @@ class SearchRepository(
             "bulvari", "bulvar", "blv",
             "no", "kat", "daire"
         )
+
+        private val TR_SYNONYMS: Map<String, Set<String>> = mapOf(
+            "kazan" to setOf("kazan", "kahramankazan"),
+            "kahramankazan" to setOf("kahramankazan", "kazan"),
+            "icel" to setOf("icel", "mersin"),
+            "mersin" to setOf("mersin", "icel"),
+            "afyon" to setOf("afyon", "afyonkarahisar"),
+            "afyonkarahisar" to setOf("afyonkarahisar", "afyon"),
+            "urfa" to setOf("urfa", "sanliurfa"),
+            "sanliurfa" to setOf("sanliurfa", "urfa"),
+            "antep" to setOf("antep", "gaziantep"),
+            "gaziantep" to setOf("gaziantep", "antep"),
+            "maras" to setOf("maras", "kahramanmaras"),
+            "kahramanmaras" to setOf("kahramanmaras", "maras"),
+            "izmit" to setOf("izmit", "kocaeli"),
+            "adapazari" to setOf("adapazari", "sakarya")
+        )
+
+        private fun provinceHint(key: String, lat: Double, lon: Double, spanLat: Double = 0.75, spanLon: Double = 0.95) =
+            key to TrGeoHint(key, GeoPoint(lat, lon), lat - spanLat, lat + spanLat, lon - spanLon, lon + spanLon, isDistrict = false)
+
+        private fun districtHint(key: String, lat: Double, lon: Double, spanLat: Double = 0.16, spanLon: Double = 0.22) =
+            key to TrGeoHint(key, GeoPoint(lat, lon), lat - spanLat, lat + spanLat, lon - spanLon, lon + spanLon, isDistrict = true)
+
+        val TR_GEO_HINTS: Map<String, TrGeoHint> = mapOf(
+            // Key provinces
+            provinceHint("ankara", 39.9208, 32.8541, 1.05, 1.45),
+            provinceHint("istanbul", 41.0082, 28.9784, 0.55, 0.95),
+            provinceHint("izmir", 38.4237, 27.1428, 0.95, 1.05),
+            provinceHint("bursa", 40.1885, 29.0610, 0.65, 0.95),
+            provinceHint("antalya", 36.8969, 30.7133, 0.85, 1.65),
+            provinceHint("adana", 37.0000, 35.3213, 0.85, 0.95),
+            provinceHint("konya", 37.8746, 32.4932, 1.25, 1.55),
+            provinceHint("gaziantep", 37.0662, 37.3833, 0.65, 0.85),
+            provinceHint("antep", 37.0662, 37.3833, 0.65, 0.85),
+            provinceHint("mersin", 36.8121, 34.6415, 0.75, 1.45),
+            provinceHint("icel", 36.8121, 34.6415, 0.75, 1.45),
+            provinceHint("kocaeli", 40.8533, 29.8815, 0.45, 0.75),
+            provinceHint("izmit", 40.7654, 29.9408, 0.35, 0.55),
+            provinceHint("kayseri", 38.7312, 35.4787, 0.85, 1.15),
+            provinceHint("eskisehir", 39.7767, 30.5206, 0.75, 1.05),
+            provinceHint("diyarbakir", 37.9144, 40.2306, 0.85, 1.05),
+            provinceHint("samsun", 41.2867, 36.3300, 0.65, 1.05),
+            provinceHint("denizli", 37.7765, 29.0864, 0.75, 0.95),
+            provinceHint("sanliurfa", 37.1591, 38.7969, 0.85, 1.15),
+            provinceHint("urfa", 37.1591, 38.7969, 0.85, 1.15),
+            provinceHint("sakarya", 40.7569, 30.3781, 0.55, 0.65),
+            provinceHint("tekirdag", 40.9833, 27.5167, 0.55, 0.85),
+            provinceHint("mugla", 37.2153, 28.3636, 0.85, 1.25),
+            provinceHint("aydin", 37.8560, 27.8416, 0.65, 0.95),
+            provinceHint("balikesir", 39.6484, 27.8826, 0.85, 1.15),
+            provinceHint("manisa", 38.6191, 27.4289, 0.75, 1.15),
+            provinceHint("hatay", 36.4018, 36.3498, 0.65, 0.65),
+            provinceHint("trabzon", 41.0027, 39.7168, 0.55, 0.75),
+            provinceHint("malatya", 38.3552, 38.3095, 0.75, 0.95),
+            provinceHint("erzurum", 39.9043, 41.2679, 0.95, 1.15),
+            provinceHint("van", 38.4891, 43.4089, 0.95, 0.95),
+            provinceHint("kahramanmaras", 37.5858, 36.9371, 0.75, 0.95),
+            provinceHint("maras", 37.5858, 36.9371, 0.75, 0.95),
+            provinceHint("afyon", 38.7507, 30.5567, 0.75, 0.95),
+            provinceHint("afyonkarahisar", 38.7507, 30.5567, 0.75, 0.95),
+            provinceHint("sivas", 39.7477, 37.0179, 0.95, 1.25),
+            provinceHint("canakkale", 40.1553, 26.4142, 0.75, 0.95),
+            provinceHint("bolu", 40.7350, 31.6061, 0.55, 0.75),
+            provinceHint("duzce", 40.8438, 31.1565, 0.45, 0.55),
+            provinceHint("edirne", 41.6771, 26.5557, 0.65, 0.65),
+            provinceHint("kirikkale", 39.8468, 33.5153, 0.45, 0.55),
+            provinceHint("aksaray", 38.3687, 34.0370, 0.55, 0.65),
+            provinceHint("nevsehir", 38.6244, 34.7239, 0.55, 0.55),
+            provinceHint("corum", 40.5506, 34.9556, 0.65, 0.75),
+            provinceHint("tokat", 40.3167, 36.5500, 0.65, 0.85),
+            provinceHint("ordu", 40.9839, 37.8764, 0.55, 0.75),
+            provinceHint("giresun", 40.9128, 38.3895, 0.55, 0.65),
+            provinceHint("rize", 41.0201, 40.5234, 0.45, 0.65),
+            provinceHint("elazig", 38.6810, 39.2264, 0.55, 0.75),
+            provinceHint("mardin", 37.3212, 40.7245, 0.55, 0.85),
+            provinceHint("batman", 37.8812, 41.1351, 0.45, 0.55),
+            provinceHint("isparta", 37.7648, 30.5566, 0.55, 0.65),
+            provinceHint("kutahya", 39.4167, 29.9833, 0.65, 0.75),
+            provinceHint("usak", 38.6823, 29.4082, 0.45, 0.55),
+            provinceHint("zonguldak", 41.4564, 31.7987, 0.45, 0.55),
+            provinceHint("karabuk", 41.2061, 32.6204, 0.45, 0.55),
+            provinceHint("yalova", 40.6500, 29.2667, 0.25, 0.35),
+            provinceHint("karaman", 37.1759, 33.2287, 0.55, 0.65),
+            provinceHint("nigde", 37.9667, 34.6833, 0.55, 0.65),
+            provinceHint("yozgat", 39.8181, 34.8147, 0.65, 0.85),
+            provinceHint("kastamonu", 41.3887, 33.7827, 0.65, 0.85),
+            provinceHint("amasya", 40.6499, 35.8353, 0.45, 0.65),
+            provinceHint("cankiri", 40.6013, 33.6134, 0.55, 0.65),
+
+            // Major Ankara districts & industrial zones
+            districtHint("kazan", 40.1350, 32.6400, 0.16, 0.20),
+            districtHint("kahramankazan", 40.1350, 32.6400, 0.16, 0.20),
+            districtHint("etimesgut", 39.9460, 32.6650, 0.12, 0.15),
+            districtHint("sincan", 39.9750, 32.5750, 0.14, 0.18),
+            districtHint("yenimahalle", 39.9800, 32.7800, 0.12, 0.15),
+            districtHint("cankaya", 39.9000, 32.8600, 0.12, 0.15),
+            districtHint("kecioren", 40.0000, 32.8600, 0.12, 0.14),
+            districtHint("mamak", 39.9250, 32.9300, 0.12, 0.16),
+            districtHint("altindag", 39.9650, 32.8900, 0.12, 0.14),
+            districtHint("pursaklar", 40.0400, 32.9050, 0.10, 0.14),
+            districtHint("golbasi", 39.7850, 32.8050, 0.16, 0.18),
+            districtHint("cubuk", 40.2380, 33.0320, 0.16, 0.18),
+            districtHint("polatli", 39.5840, 32.1470, 0.20, 0.25),
+            districtHint("ostim", 39.9720, 32.7420, 0.06, 0.08),
+            districtHint("ivedik", 39.9920, 32.7450, 0.06, 0.08),
+            districtHint("eryaman", 39.9810, 32.6180, 0.06, 0.08),
+            districtHint("batikent", 39.9690, 32.7250, 0.06, 0.08),
+            districtHint("kizilay", 39.9208, 32.8541, 0.05, 0.06),
+
+            // Major Istanbul / Izmir / Bursa / Antalya districts
+            districtHint("kadikoy", 40.9900, 29.0290, 0.08, 0.10),
+            districtHint("besiktas", 41.0430, 29.0090, 0.07, 0.08),
+            districtHint("sisli", 41.0600, 28.9870, 0.07, 0.08),
+            districtHint("uskudar", 41.0230, 29.0150, 0.08, 0.10),
+            districtHint("umraniye", 41.0160, 29.1240, 0.09, 0.11),
+            districtHint("pendik", 40.8780, 29.2330, 0.12, 0.14),
+            districtHint("kartal", 40.8900, 29.1900, 0.09, 0.10),
+            districtHint("bakirkoy", 40.9800, 28.8720, 0.08, 0.09),
+            districtHint("esenyurt", 41.0330, 28.6780, 0.09, 0.10),
+            districtHint("basaksehir", 41.0930, 28.8020, 0.10, 0.12),
+            districtHint("beylikduzu", 41.0010, 28.6410, 0.08, 0.09),
+            districtHint("tuzla", 40.8420, 29.3010, 0.10, 0.12),
+            districtHint("gebze", 40.8028, 29.4307, 0.12, 0.14),
+            districtHint("bornova", 38.4697, 27.2137, 0.10, 0.12),
+            districtHint("karsiyaka", 38.4602, 27.1100, 0.09, 0.10),
+            districtHint("konak", 38.4192, 27.1287, 0.08, 0.09),
+            districtHint("buca", 38.3880, 27.1750, 0.10, 0.12),
+            districtHint("nilufer", 40.2150, 28.9400, 0.12, 0.15),
+            districtHint("osmangazi", 40.2000, 29.0600, 0.12, 0.14),
+            districtHint("muratpasa", 36.8840, 30.7130, 0.10, 0.12),
+            districtHint("konyaalti", 36.8720, 30.6300, 0.10, 0.12)
+        )
+
+        fun detectTurkishGeoHint(query: String): TrGeoHint? {
+            val tokens = foldTurkish(query).split(" ").filter { it.length >= 2 }
+            val hints = tokens.mapNotNull { TR_GEO_HINTS[it] }
+            if (hints.isEmpty()) return null
+            // Prefer more specific district hint (e.g. "kazan") over province hint ("ankara")
+            return hints.firstOrNull { it.isDistrict } ?: hints.first()
+        }
+
+        fun tokenMatchesText(token: String, foldedHaystack: String): Boolean {
+            if (foldedHaystack.contains(token)) return true
+            val syns = TR_SYNONYMS[token] ?: return false
+            return syns.any { foldedHaystack.contains(it) }
+        }
+
+        fun selectOvertureShardKeys(
+            coreTokens: List<String>,
+            shards: Set<String>,
+            split2: Set<String>
+        ): List<String> {
+            val businessTokens = coreTokens.filter { it !in TR_GEO_HINTS }
+            val geoTokens = coreTokens.filter { it in TR_GEO_HINTS }
+            val ordered = if (businessTokens.isNotEmpty()) {
+                businessTokens.take(3) + geoTokens.take(1)
+            } else {
+                geoTokens.take(2)
+            }
+            return ordered
+                .mapNotNull { resolveOvertureShard(it, shards, split2) }
+                .distinct()
+                .take(3)
+        }
 
         fun foldTurkish(input: String): String {
             val sb = StringBuilder(input.length)
@@ -1111,7 +1313,10 @@ class SearchRepository(
         fun buildOverpassPosixRegex(query: String): String {
             val tokens = foldTurkish(query)
                 .split(" ")
-                .filter { it.length >= 2 && it !in TR_ADMIN_FILLERS }
+                .filter { it.length >= 2 && it !in TR_ADMIN_FILLERS && it !in TR_GEO_HINTS }
+                .ifEmpty {
+                    foldTurkish(query).split(" ").filter { it.length >= 2 && it !in TR_ADMIN_FILLERS }
+                }
                 .ifEmpty { foldTurkish(query).split(" ").filter { it.length >= 2 } }
             if (tokens.isEmpty()) return ""
             return tokens.joinToString(".*") { token ->
@@ -1136,8 +1341,8 @@ class SearchRepository(
 
         /**
          * Google Maps-style automatic ranking:
-         * Exact & multi-token text relevance ALWAYS dominate (even nationwide), while equal-relevance
-         * results (like chain stores or generic terms) naturally sort closest-first!
+         * Exact & multi-token text relevance + Turkish province/district geo-matching ALWAYS dominate
+         * (even nationwide), while equal-relevance results naturally sort closest-first!
          */
         fun rankAndDedupe(
             query: String,
@@ -1148,6 +1353,9 @@ class SearchRepository(
             val qFolded = foldTurkish(query)
             val allTokens = qFolded.split(" ").filter { it.length >= 2 }
             val coreTokens = allTokens.filter { it !in TR_ADMIN_FILLERS }.ifEmpty { allTokens }
+            val businessTokens = coreTokens.filter { it !in TR_GEO_HINTS }
+            val geoHint = detectTurkishGeoHint(query)
+            val bizPhrase = businessTokens.joinToString(" ")
 
             val deduped = ArrayList<PlaceResult>()
             for (item in (primary + secondary)) {
@@ -1174,21 +1382,29 @@ class SearchRepository(
                 val addrFold = foldTurkish(item.address)
                 val combined = "$nameFold $addrFold"
 
-                val exactName = if (nameFold == qFolded || nameFold == coreTokens.joinToString(" ")) -1600.0 else 0.0
-                val exactPrefix = if (qFolded.isNotEmpty() && nameFold.startsWith(qFolded)) -950.0 else 0.0
-                val corePhraseInName = if (coreTokens.size >= 2 && nameFold.contains(coreTokens.joinToString(" "))) -900.0 else 0.0
-                val nameTokenHits = coreTokens.count { nameFold.contains(it) }
-                val combinedTokenHits = coreTokens.count { combined.contains(it) }
-                val allCoreMatched = if (coreTokens.isNotEmpty() && combinedTokenHits == coreTokens.size) -750.0 else 0.0
-                val tokenScore = (nameTokenHits * -350.0) + ((combinedTokenHits - nameTokenHits) * -200.0)
+                val exactName = if (nameFold == qFolded || nameFold == coreTokens.joinToString(" ") || (bizPhrase.isNotEmpty() && nameFold == bizPhrase)) -1600.0 else 0.0
+                val exactPrefix = if (qFolded.isNotEmpty() && (nameFold.startsWith(qFolded) || (bizPhrase.isNotEmpty() && nameFold.startsWith(bizPhrase)))) -950.0 else 0.0
+                val corePhraseInName = if (
+                    (coreTokens.size >= 2 && nameFold.contains(coreTokens.joinToString(" "))) ||
+                    (businessTokens.size >= 2 && nameFold.contains(bizPhrase))
+                ) -900.0 else 0.0
+
+                val nameTokenHits = coreTokens.count { tokenMatchesText(it, nameFold) }
+                val combinedTokenHits = coreTokens.count { tok ->
+                    tokenMatchesText(tok, combined) || (TR_GEO_HINTS[tok]?.contains(item.lat, item.lon) == true)
+                }
+                val allCoreMatched = if (coreTokens.isNotEmpty() && combinedTokenHits == coreTokens.size) -850.0 else 0.0
+                val geoBoxBonus = if (geoHint != null && geoHint.contains(item.lat, item.lon)) -550.0 else 0.0
+                val tokenScore = (nameTokenHits * -350.0) + ((combinedTokenHits - nameTokenHits) * -220.0)
                 val richMetaBonus = (if (item.phone != null) -40.0 else 0.0) + (if (item.address.isNotBlank()) -30.0 else 0.0)
-                val fillerPenalty = if (nameFold in TR_ADMIN_FILLERS && coreTokens.none { nameFold.contains(it) }) 1500.0 else 0.0
+                val fillerPenalty = if (nameFold in TR_ADMIN_FILLERS && coreTokens.none { tokenMatchesText(it, nameFold) }) 1500.0 else 0.0
                 val zeroCorePenalty = if (coreTokens.isNotEmpty() && combinedTokenHits == 0) 1300.0 else 0.0
 
-                val distKm = (item.distanceMeters ?: userOrigin?.let { GeoMath.distanceMeters(it.lat, it.lon, item.lat, item.lon) } ?: 250_000.0) / 1000.0
+                val rankOrigin = geoHint?.center ?: userOrigin
+                val distKm = (rankOrigin?.let { GeoMath.distanceMeters(it.lat, it.lon, item.lat, item.lon) } ?: item.distanceMeters ?: 250_000.0) / 1000.0
                 val distPenalty = ln(distKm + 1.0) * 85.0
 
-                exactName + exactPrefix + corePhraseInName + allCoreMatched + tokenScore + richMetaBonus + fillerPenalty + zeroCorePenalty + distPenalty
+                exactName + exactPrefix + corePhraseInName + allCoreMatched + geoBoxBonus + tokenScore + richMetaBonus + fillerPenalty + zeroCorePenalty + distPenalty
             }.take(30)
         }
     }

@@ -78,6 +78,12 @@ function renderOverview(d) {
     $("masked-key-display").textContent = "Yapılandırılmadı";
   }
 
+  if (d.googlePlaces && d.googlePlaces.configured) {
+    $("masked-gp-key-display").textContent = d.googlePlaces.maskedKey;
+  } else {
+    $("masked-gp-key-display").textContent = "Yapılandırılmadı (1.9M Overture + OSM + ArcGIS aktif)";
+  }
+
   // Quotas
   $("kpi-daily-quota").textContent = `${d.usage.dailyNonTile} / ${d.limits.dailyNonTileCap} (Kalan: ${d.usage.dailyNonTileRemaining})`;
   $("kpi-monthly-quota").textContent = `${d.usage.monthlyNonTile} / ${d.limits.monthlyNonTileCap} (Kalan: ${d.usage.monthlyNonTileRemaining})`;
@@ -211,6 +217,29 @@ $("btn-remove-key").addEventListener("click", async () => {
     await adminFetch("/admin/api-key", { method: "DELETE" });
     await loadOverview();
     showToast("TomTom API anahtarı sunucudan kaldırıldı.");
+  } catch (err) {
+    showToast(err.message, true);
+  }
+});
+
+$("btn-save-gp-key").addEventListener("click", async () => {
+  const apiKey = $("input-new-gp-key").value.trim();
+  if (apiKey.length < 10) return showToast("Geçerli bir Google Places API anahtarı girin.", true);
+  try {
+    await adminFetch("/admin/google-places-key", { method: "PUT", body: JSON.stringify({ apiKey }) });
+    $("input-new-gp-key").value = "";
+    await loadOverview();
+    showToast("Google Places API anahtarı şifrelendi ve tüm kullanıcılar için anında etkinleştirildi.");
+  } catch (err) {
+    showToast(err.message, true);
+  }
+});
+
+$("btn-remove-gp-key").addEventListener("click", async () => {
+  try {
+    await adminFetch("/admin/google-places-key", { method: "DELETE" });
+    await loadOverview();
+    showToast("Google Places API anahtarı sunucudan kaldırıldı.");
   } catch (err) {
     showToast(err.message, true);
   }

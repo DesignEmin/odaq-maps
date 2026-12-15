@@ -240,15 +240,15 @@ export function createDefaultState() {
       maintenanceMessageEn: "ODAQ MAPS is undergoing maintenance. Offline maps and basic GPS remain available."
     },
     release: {
-      versionCode: 30100,
-      versionName: "3.1.0",
-      apkUrl: "https://github.com/DesignEmin/odaq-maps/releases/download/v3.1.0/ODAQ-Maps-v3.1.0-release.apk",
-      sizeLabel: "50.4 MB",
-      sha256: "e48d229b8d9df5970e26e2ce1f3ba0c95a7490b502fe454bf86ae5e0b1a7c268",
+      versionCode: 30200,
+      versionName: "3.2.0",
+      apkUrl: "https://github.com/DesignEmin/odaq-maps/releases/download/v3.2.0/ODAQ-Maps-v3.2.0-release.apk",
+      sizeLabel: "50.5 MB",
+      sha256: "8092f94c84a9da7509d06f723c3f54868cb82050d0fc3baa34142824d9059397",
       releaseDate: today,
       minAndroidSdk: 26,
-      releaseNotesTr: "v3.1.0: Geri tuşu adım adım dönüş, aramanın her açılışta temiz gelmesi, otomatik konum izni + kapalı GPS için Konumu Aç yönlendirmesi ve sade Google Maps arayüzü.",
-      releaseNotesEn: "v3.1.0: Step-by-step Back navigation, clean search reset on open, automatic location prompt + Turn On Location for disabled GPS, and calm Google Maps UI."
+      releaseNotesTr: "v3.2.0: Birebir Google Maps akışı, alt çubuktan kaldırılan Ayarlar, üst+harita+alt Yol Tarifi ekranı ve konum kapatıldığında anında duraklayan navigasyon.",
+      releaseNotesEn: "v3.2.0: Pure Google Maps flow, top-menu Settings, split Top+Map+Bottom Route Preview, and live GPS-off navigation pause."
     },
     stats: {
       totalDownloads: 0,

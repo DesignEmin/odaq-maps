@@ -1,5 +1,6 @@
 package com.odaq.maps.ui
 
+import android.app.Activity
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -37,9 +38,9 @@ import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.GpsFixed
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.LocationOff
+import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MyLocation
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -51,6 +52,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -62,10 +64,12 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
 import com.odaq.maps.data.model.AppLanguage
 import com.odaq.maps.data.model.MapLayerType
 import com.odaq.maps.data.model.PlaceResult
@@ -75,10 +79,13 @@ import com.odaq.maps.ui.components.ActiveNavigationHud
 import com.odaq.maps.ui.components.ExploreAndSearchPanel
 import com.odaq.maps.ui.components.HomeSheetDetent
 import com.odaq.maps.ui.components.MapLayersSheet
+import com.odaq.maps.ui.components.OdaqMenuSheet
 import com.odaq.maps.ui.components.OfflineMapsPanel
 import com.odaq.maps.ui.components.PlaceDetailPanel
 import com.odaq.maps.ui.components.PlaceRowItem
+import com.odaq.maps.ui.components.RoutePreviewBottomCard
 import com.odaq.maps.ui.components.RoutePreviewPanel
+import com.odaq.maps.ui.components.RoutePreviewTopCard
 import com.odaq.maps.ui.components.SavedHubPanel
 import com.odaq.maps.ui.components.SettingsPanel
 import com.odaq.maps.ui.components.categoryIconFor
@@ -110,17 +117,42 @@ fun OdaqMapsScreen(
     val config = LocalConfiguration.current
     val haptic = LocalHapticFeedback.current
     val strings = OdaqStrings.of(state.language)
+    val view = LocalView.current
+
+    // Keep system status bar & nav bar icons crisp dark on Light theme and crisp light on Dark/AMOLED theme
+    SideEffect {
+        val window = (view.context as? Activity)?.window ?: return@SideEffect
+        val controller = WindowCompat.getInsetsController(window, view)
+        controller.isAppearanceLightStatusBars = !isDark
+        controller.isAppearanceLightNavigationBars = !isDark
+    }
 
     val isWideScreen = config.screenWidthDp >= 700
     val isActiveNav = state.activeNav != null && state.sheetMode == MainSheetMode.ACTIVE_NAV
     val activeSearchPins = if (state.showSearchPinsOnMap && !isActiveNav) state.searchResults else emptyList()
 
-    // Intercept system Back so it steps cleanly through panels instead of exiting the app abruptly
-    val canConsumeBack = state.showLayersSheet ||
+    val canConsumeBack = state.showMenuSheet ||
+        state.showLayersSheet ||
         state.sheetMode != MainSheetMode.EXPLORE ||
         state.showSearchPinsOnMap
     BackHandler(enabled = canConsumeBack) {
         viewModel.handleBackNavigation()
+    }
+
+    val startNavWithGpsGuard: (() -> Unit) -> Unit = { startAction ->
+        when {
+            !state.hasLocationPermission -> onRequestLocationPermission()
+            !state.isGpsEnabled -> {
+                viewModel.showBanner(
+                    if (state.language == AppLanguage.TURKISH)
+                        "Navigasyon için cihazın konumunu açın"
+                    else
+                        "Turn on device location to start navigation"
+                )
+                onOpenLocationSettings()
+            }
+            else -> startAction()
+        }
     }
 
     OdaqMapsTheme(darkTheme = isDark, amoled = isAmoled) {
@@ -168,6 +200,8 @@ fun OdaqMapsScreen(
                     selectedRouteIndex = state.selectedRouteIndex,
                     trafficState = state.trafficState,
                     gpsSignalLost = state.gpsSignalLost,
+                    isGpsEnabled = state.isGpsEnabled,
+                    hasLocationPermission = state.hasLocationPermission,
                     isOnline = state.isOnline,
                     voiceEnabled = state.voiceEnabled,
                     mapLayer = state.mapLayer,
@@ -195,6 +229,8 @@ fun OdaqMapsScreen(
                     },
                     onSearchAlongRoute = { cat -> viewModel.searchAlongRoute(cat) },
                     onOpenSettings = { viewModel.openSheet(MainSheetMode.SETTINGS) },
+                    onOpenLocationSettings = onOpenLocationSettings,
+                    onRequestLocationPermission = onRequestLocationPermission,
                     onRecenter = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         viewModel.recenterOnUser()
@@ -251,7 +287,7 @@ fun OdaqMapsScreen(
                             } else {
                                 IconButton(
                                     onClick = onVoiceSearchRequest,
-                                    modifier = Modifier.size(40.dp)
+                                    modifier = Modifier.size(38.dp)
                                 ) {
                                     Icon(
                                         Icons.Rounded.Mic,
@@ -260,6 +296,27 @@ fun OdaqMapsScreen(
                                         modifier = Modifier.size(21.dp)
                                     )
                                 }
+                                Spacer(Modifier.width(2.dp))
+                                // Google Maps-style circular top-right menu button (Offline, Saved, Settings, Updates)
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(CircleShape)
+                                        .background(OdaqColors.OdaqBlue.copy(alpha = 0.14f))
+                                        .clickable {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            viewModel.setShowMenuSheet(!state.showMenuSheet)
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Menu,
+                                        contentDescription = strings.settings,
+                                        tint = accentBlue,
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                }
+                                Spacer(Modifier.width(4.dp))
                             }
                         }
                     }
@@ -320,7 +377,7 @@ fun OdaqMapsScreen(
                     }
                 }
 
-                // Single clean Top-Right Layers Button (no extra floating clutter)
+                // Single clean Top-Right Layers Button
                 Surface(
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
@@ -350,7 +407,7 @@ fun OdaqMapsScreen(
                 val needsLocationPermission = !state.hasLocationPermission && state.showLocationRationale
                 val needsGpsSwitch = state.hasLocationPermission && !state.isGpsEnabled
                 AnimatedVisibility(
-                    visible = (needsLocationPermission || needsGpsSwitch) && !state.showSearchPinsOnMap && !state.showLayersSheet,
+                    visible = (needsLocationPermission || needsGpsSwitch) && !state.showSearchPinsOnMap && !state.showLayersSheet && !state.showMenuSheet,
                     enter = fadeIn() + slideInVertically { -it / 2 },
                     exit = fadeOut() + slideOutVertically { -it / 2 },
                     modifier = Modifier
@@ -376,7 +433,7 @@ fun OdaqMapsScreen(
                 }
 
                 // Clean Bottom-Right Action Stack: GPS + Cobalt Directions
-                if (!state.showSearchPinsOnMap && !state.showLayersSheet) {
+                if (!state.showSearchPinsOnMap && !state.showLayersSheet && !state.showMenuSheet) {
                     Column(
                         horizontalAlignment = Alignment.End,
                         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -437,8 +494,34 @@ fun OdaqMapsScreen(
                     }
                 }
 
-                // Bottom Surface: Docked Layers Sheet OR Search Pins Sheet OR Clean Flush 3-Tab Nav Bar
+                // Bottom Surface: Menu Sheet OR Layers Sheet OR Search Pins Sheet OR 2-Tab Google Maps Nav Bar
                 when {
+                    state.showMenuSheet -> {
+                        Surface(
+                            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            shadowElevation = 10.dp,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.navigationBarsPadding()) {
+                                SheetDragHandle()
+                                OdaqMenuSheet(
+                                    state = state,
+                                    isDark = isDark,
+                                    onOpenOffline = { viewModel.openSheet(MainSheetMode.OFFLINE_MAPS) },
+                                    onOpenSavedHub = { viewModel.openSheet(MainSheetMode.SAVED_HUB) },
+                                    onOpenSettings = { viewModel.openSheet(MainSheetMode.SETTINGS) },
+                                    onCheckUpdates = {
+                                        viewModel.openSheet(MainSheetMode.SETTINGS)
+                                        viewModel.checkForUpdates()
+                                    },
+                                    onClose = { viewModel.setShowMenuSheet(false) }
+                                )
+                            }
+                        }
+                    }
                     state.showLayersSheet -> {
                         Surface(
                             shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
@@ -516,7 +599,7 @@ fun OdaqMapsScreen(
                         }
                     }
                     else -> {
-                        // Calm, flush Google Maps-style 3-tab Bottom Navigation Bar
+                        // Google Maps-style clean 2-tab Bottom Bar (Keşfet & Kaydedilenler — NO Settings tab!)
                         Surface(
                             color = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
                             shadowElevation = 8.dp,
@@ -529,7 +612,7 @@ fun OdaqMapsScreen(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                                        .padding(horizontal = 24.dp, vertical = 6.dp),
                                     horizontalArrangement = Arrangement.SpaceEvenly,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
@@ -555,17 +638,60 @@ fun OdaqMapsScreen(
                                         modifier = Modifier.weight(1f),
                                         onClick = { viewModel.openSheet(MainSheetMode.SAVED_HUB) }
                                     )
-                                    BottomNavTab(
-                                        icon = Icons.Rounded.Settings,
-                                        label = strings.settings,
-                                        selected = false,
-                                        accentBlue = accentBlue,
-                                        modifier = Modifier.weight(1f),
-                                        onClick = { viewModel.openSheet(MainSheetMode.SETTINGS) }
-                                    )
                                 }
                             }
                         }
+                    }
+                }
+            } else if (!isWideScreen && state.sheetMode == MainSheetMode.ROUTE_PREVIEW) {
+                // === 100% GOOGLE MAPS SPLIT ROUTE PREVIEW (TOP HEADER + OPEN FULL-ROUTE MAP + COMPACT BOTTOM ETA) ===
+                Surface(
+                    shape = RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    shadowElevation = 6.dp,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                ) {
+                    Box(modifier = Modifier.statusBarsPadding()) {
+                        RoutePreviewTopCard(
+                            state = state,
+                            isDark = isDark,
+                            onEditOrigin = { viewModel.openOriginPicker() },
+                            onClearOrigin = { viewModel.clearCustomOrigin() },
+                            onSwapOriginDest = { viewModel.swapRouteOriginAndDestination() },
+                            onEditDestination = { viewModel.openFreshSearch() },
+                            onSelectMode = { m -> viewModel.updateRouteOptions { it.copy(mode = m) } },
+                            onToggleTolls = { v -> viewModel.updateRouteOptions { it.copy(avoidTolls = v) } },
+                            onToggleHighways = { v -> viewModel.updateRouteOptions { it.copy(avoidHighways = v) } },
+                            onToggleFerries = { v -> viewModel.updateRouteOptions { it.copy(avoidFerries = v) } },
+                            onSaveRoute = { viewModel.saveCurrentRouteAsFavorite() },
+                            onMoveStop = { idx, delta -> viewModel.moveIntermediateStop(idx, delta) },
+                            onRemoveStop = { idx -> viewModel.removeIntermediateStop(idx) },
+                            onBack = { viewModel.handleBackNavigation() }
+                        )
+                    }
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    shadowElevation = 10.dp,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.navigationBarsPadding()) {
+                        SheetDragHandle()
+                        RoutePreviewBottomCard(
+                            state = state,
+                            isDark = isDark,
+                            onSelectRoute = { viewModel.selectRouteIndex(it) },
+                            onStartNavigation = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                startNavWithGpsGuard { viewModel.startActiveNavigation() }
+                            }
+                        )
                     }
                 }
             } else {
@@ -677,7 +803,7 @@ fun OdaqMapsScreen(
                                     onDirections = { viewModel.calculateRouteTo(place) },
                                     onStartDirect = {
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        viewModel.startDirectNavigationTo(place)
+                                        startNavWithGpsGuard { viewModel.startDirectNavigationTo(place) }
                                     },
                                     onAddStop = { viewModel.addStopToRoute(place) },
                                     onToggleFavorite = { viewModel.toggleFavoritePlace(place) },
@@ -707,7 +833,7 @@ fun OdaqMapsScreen(
                                 onClearStops = { viewModel.clearIntermediateStops() },
                                 onStartNavigation = {
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    viewModel.startActiveNavigation()
+                                    startNavWithGpsGuard { viewModel.startActiveNavigation() }
                                 },
                                 onBack = { viewModel.handleBackNavigation() }
                             )

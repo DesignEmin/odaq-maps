@@ -46,9 +46,13 @@ import androidx.compose.material.icons.rounded.TurnRight
 import androidx.compose.material.icons.rounded.TurnSlightLeft
 import androidx.compose.material.icons.rounded.TurnSlightRight
 import androidx.compose.material.icons.rounded.UTurnLeft
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -99,6 +103,8 @@ fun ActiveNavigationHud(
     selectedRouteIndex: Int,
     trafficState: TrafficState,
     gpsSignalLost: Boolean,
+    isGpsEnabled: Boolean = true,
+    hasLocationPermission: Boolean = true,
     isOnline: Boolean,
     voiceEnabled: Boolean,
     mapLayer: MapLayerType,
@@ -114,6 +120,8 @@ fun ActiveNavigationHud(
     onRouteOverview: () -> Unit,
     onSearchAlongRoute: (PoiCategory) -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenLocationSettings: () -> Unit = {},
+    onRequestLocationPermission: () -> Unit = {},
     onRecenter: () -> Unit,
     onEndNavigation: () -> Unit,
     modifier: Modifier = Modifier
@@ -124,6 +132,7 @@ fun ActiveNavigationHud(
     val currentRoadName = navState.currentManeuver?.streetName?.takeIf { it.isNotBlank() }
     var showAltPicker by remember { mutableStateOf(false) }
     var showAlongRouteMenu by remember { mutableStateOf(false) }
+    val gpsBlocked = !isGpsEnabled || !hasLocationPermission
 
     Box(modifier = modifier.fillMaxSize()) {
         // TOP CLUSTER: Header Bar + Turn Banner + Status Chips
@@ -134,7 +143,7 @@ fun ActiveNavigationHud(
                 .padding(horizontal = 14.dp, vertical = 8.dp)
                 .fillMaxWidth(if (isWideScreen) 0.42f else 1f)
         ) {
-            // Top bar: ODAQ mark + odaq Maps | Audio, Route Overview, Settings
+            // Top bar: ODAQ mark + odaq Maps | Audio, Route Overview
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
@@ -175,12 +184,6 @@ fun ActiveNavigationHud(
                         contentDescription = strings.routeOverview,
                         tint = OdaqColors.OffWhite,
                         onClick = onRouteOverview
-                    )
-                    HudCircleButton(
-                        icon = Icons.Rounded.Settings,
-                        contentDescription = strings.settings,
-                        tint = OdaqColors.OffWhite,
-                        onClick = onOpenSettings
                     )
                 }
             }
@@ -327,8 +330,73 @@ fun ActiveNavigationHud(
                 }
             }
 
-            // Secondary Status Chips (GPS Lost / Recalculating / Offline Traffic Note)
-            if (gpsSignalLost) {
+            // Secondary Status Chips (GPS Disabled Pause Card / Weak GPS / Recalculating)
+            if (gpsBlocked) {
+                Spacer(Modifier.height(10.dp))
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = OdaqColors.GraphiteDark.copy(alpha = 0.96f),
+                    shadowElevation = 10.dp,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                Icons.Rounded.GpsOff,
+                                contentDescription = null,
+                                tint = OdaqColors.TrafficRed,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (language == AppLanguage.TURKISH) "Konum Kapalı — Navigasyon Duraklatıldı" else "Location Off — Navigation Paused",
+                                    color = OdaqColors.OffWhite,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = if (language == AppLanguage.TURKISH) "Devam etmek için cihazın konumunu açın veya navigasyonu bitirin." else "Turn on device location to resume or end navigation.",
+                                    color = OdaqColors.SlateTextDark,
+                                    fontSize = 12.sp
+                                )
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            Button(
+                                onClick = {
+                                    if (!hasLocationPermission) onRequestLocationPermission()
+                                    else onOpenLocationSettings()
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = OdaqColors.OdaqBlue, contentColor = Color.White),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(
+                                    text = if (!hasLocationPermission) strings.allowLocation else strings.turnOnLocation,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = onEndNavigation,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(0.75f)
+                            ) {
+                                Text(
+                                    text = strings.endNavigation,
+                                    color = OdaqColors.TrafficRed,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    }
+                }
+            } else if (gpsSignalLost) {
                 Spacer(Modifier.height(8.dp))
                 StatusPill(Icons.Rounded.GpsOff, strings.gpsSignalLost, OdaqColors.TrafficRed)
             } else if (navState.isRecalculating) {

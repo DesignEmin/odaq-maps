@@ -109,6 +109,7 @@ data class OdaqUiState(
     val isGpsEnabled: Boolean = true,
     val showLocationRationale: Boolean = false,
     val showLayersSheet: Boolean = false,
+    val showMenuSheet: Boolean = false,
     val showSearchPinsOnMap: Boolean = false,
     val isPickingOrigin: Boolean = false,
     val gpsFix: GpsFix? = null,
@@ -289,12 +290,27 @@ class OdaqViewModel(application: Application) : AndroidViewModel(application) {
 
     fun onGpsServiceStateChanged(enabled: Boolean) {
         val prev = _uiState.value.isGpsEnabled
-        _uiState.update { it.copy(isGpsEnabled = enabled) }
-        if (enabled && !prev && _uiState.value.hasLocationPermission) {
-            app.locationTracker.start(
-                batterySaver = _uiState.value.batterySaverEnabled,
-                highFrequencyNav = _uiState.value.activeNav != null
-            )
+        if (!enabled) {
+            app.locationTracker.stop()
+            app.voiceNavigator.stop()
+            if (_uiState.value.activeNav != null) {
+                NavigationForegroundService.stopService(app)
+            }
+            _uiState.update {
+                it.copy(
+                    isGpsEnabled = false,
+                    gpsFix = null,
+                    gpsSignalLost = true
+                )
+            }
+        } else {
+            _uiState.update { it.copy(isGpsEnabled = true) }
+            if (!prev && _uiState.value.hasLocationPermission) {
+                app.locationTracker.start(
+                    batterySaver = _uiState.value.batterySaverEnabled,
+                    highFrequencyNav = _uiState.value.activeNav != null
+                )
+            }
         }
     }
 
@@ -414,7 +430,11 @@ class OdaqViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setShowLayersSheet(visible: Boolean) {
-        _uiState.update { it.copy(showLayersSheet = visible) }
+        _uiState.update { it.copy(showLayersSheet = visible, showMenuSheet = if (visible) false else it.showMenuSheet) }
+    }
+
+    fun setShowMenuSheet(visible: Boolean) {
+        _uiState.update { it.copy(showMenuSheet = visible, showLayersSheet = if (visible) false else it.showLayersSheet) }
     }
 
     fun showSearchResultsOnMap() {
@@ -511,6 +531,7 @@ class OdaqViewModel(application: Application) : AndroidViewModel(application) {
             it.copy(
                 sheetMode = mode,
                 showLayersSheet = false,
+                showMenuSheet = false,
                 isPickingOrigin = if (mode != MainSheetMode.SEARCH) false else it.isPickingOrigin
             )
         }
@@ -526,6 +547,7 @@ class OdaqViewModel(application: Application) : AndroidViewModel(application) {
             it.copy(
                 sheetMode = MainSheetMode.SEARCH,
                 showLayersSheet = false,
+                showMenuSheet = false,
                 showSearchPinsOnMap = false,
                 isPickingOrigin = false,
                 searchQuery = "",
@@ -570,6 +592,10 @@ class OdaqViewModel(application: Application) : AndroidViewModel(application) {
      */
     fun handleBackNavigation(): Boolean {
         val s = _uiState.value
+        if (s.showMenuSheet) {
+            _uiState.update { it.copy(showMenuSheet = false) }
+            return true
+        }
         if (s.showLayersSheet) {
             _uiState.update { it.copy(showLayersSheet = false) }
             return true
@@ -1012,8 +1038,17 @@ class OdaqViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun startActiveNavigation() {
-        val route = _uiState.value.selectedRoute ?: return
+    fun startActiveNavigation(): Boolean {
+        if (!_uiState.value.hasLocationPermission || !_uiState.value.isGpsEnabled) {
+            showBanner(
+                if (_uiState.value.language == AppLanguage.TURKISH)
+                    "Navigasyon için cihazın konumunu (GPS) açın"
+                else
+                    "Turn on device location (GPS) to start navigation"
+            )
+            return false
+        }
+        val route = _uiState.value.selectedRoute ?: return false
         announcedManeuverStage.clear()
         offRouteStrikeCount = 0
         lastNavFix = _uiState.value.gpsFix
@@ -1065,6 +1100,7 @@ class OdaqViewModel(application: Application) : AndroidViewModel(application) {
                 GeoMath.formatDuration(route.durationSeconds, _uiState.value.language)
             }"
         )
+        return true
     }
 
     fun stopActiveNavigation() {

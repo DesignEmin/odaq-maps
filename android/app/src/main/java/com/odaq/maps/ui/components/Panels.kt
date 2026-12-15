@@ -71,6 +71,7 @@ import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Traffic
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Work
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -1281,6 +1282,275 @@ private fun RouteOptionCard(
     }
 }
 
+/**
+ * Google Maps-style Top Header for Route Preview on phones:
+ * Keeps Origin/Destination + single-line Drive/Walk/Bike + Tune icon at top, leaving the middle
+ * of the screen completely open for the interactive full-route map!
+ */
+@Composable
+fun RoutePreviewTopCard(
+    state: OdaqUiState,
+    isDark: Boolean,
+    onEditOrigin: () -> Unit,
+    onClearOrigin: () -> Unit,
+    onSwapOriginDest: () -> Unit,
+    onEditDestination: () -> Unit,
+    onSelectMode: (TransportMode) -> Unit,
+    onToggleTolls: (Boolean) -> Unit,
+    onToggleHighways: (Boolean) -> Unit,
+    onToggleFerries: (Boolean) -> Unit,
+    onSaveRoute: () -> Unit,
+    onMoveStop: (Int, Int) -> Unit,
+    onRemoveStop: (Int) -> Unit,
+    onBack: () -> Unit
+) {
+    val strings = OdaqStrings.of(state.language)
+    val accentBlue = if (isDark) OdaqColors.OdaqBlueLight else OdaqColors.OdaqBlue
+    var showRouteOptions by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            IconButton(onClick = onBack, modifier = Modifier.size(36.dp)) {
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = MaterialTheme.colorScheme.onSurface)
+            }
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f))
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onEditOrigin() }
+                ) {
+                    Icon(Icons.Rounded.MyLocation, null, tint = accentBlue, modifier = Modifier.size(15.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = state.customOrigin?.name ?: strings.originYourLocation,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = if (state.customOrigin != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (state.customOrigin != null) {
+                        IconButton(onClick = onClearOrigin, modifier = Modifier.size(20.dp)) {
+                            Icon(Icons.Rounded.Close, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(14.dp))
+                        }
+                    }
+                }
+                state.intermediateStops.forEachIndexed { idx, stop ->
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("${idx + 1}.", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = accentBlue)
+                        Spacer(Modifier.width(6.dp))
+                        Text(stop.name, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        IconButton(onClick = { onRemoveStop(idx) }, modifier = Modifier.size(22.dp)) {
+                            Icon(Icons.Rounded.Close, null, tint = OdaqColors.TrafficRed, modifier = Modifier.size(14.dp))
+                        }
+                    }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onEditDestination() }
+                ) {
+                    Icon(Icons.Rounded.Place, null, tint = OdaqColors.TrafficRed, modifier = Modifier.size(15.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = state.selectedPlace?.name ?: strings.directions,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                IconButton(onClick = onSwapOriginDest, modifier = Modifier.size(34.dp)) {
+                    Icon(Icons.Rounded.SwapVert, contentDescription = strings.swapRoute, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(20.dp))
+                }
+                IconButton(onClick = onSaveRoute, modifier = Modifier.size(34.dp)) {
+                    Icon(Icons.Rounded.BookmarkBorder, contentDescription = strings.saveRoute, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                }
+            }
+        }
+
+        Spacer(Modifier.height(8.dp))
+
+        // Single-line Mode Tabs + Compact Tune Icon (NEVER wraps "Bisiklet"!)
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            ModeChip(Icons.Rounded.DirectionsCar, strings.drive, state.routeOptions.mode == TransportMode.DRIVE, Modifier.weight(1f)) {
+                onSelectMode(TransportMode.DRIVE)
+            }
+            ModeChip(Icons.AutoMirrored.Rounded.DirectionsWalk, strings.walk, state.routeOptions.mode == TransportMode.WALK, Modifier.weight(1f)) {
+                onSelectMode(TransportMode.WALK)
+            }
+            ModeChip(Icons.AutoMirrored.Rounded.DirectionsBike, strings.bike, state.routeOptions.mode == TransportMode.BIKE, Modifier.weight(1f)) {
+                onSelectMode(TransportMode.BIKE)
+            }
+            val hasAvoids = state.routeOptions.avoidTolls || state.routeOptions.avoidHighways || state.routeOptions.avoidFerries
+            IconButton(
+                onClick = { showRouteOptions = !showRouteOptions },
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (showRouteOptions || hasAvoids) OdaqColors.OdaqBlue.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant)
+            ) {
+                Icon(
+                    Icons.Rounded.Tune,
+                    contentDescription = strings.routeOptionsLabel,
+                    tint = if (showRouteOptions || hasAvoids) accentBlue else MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+
+        if (showRouteOptions) {
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ToggleChip(strings.avoidTolls, state.routeOptions.avoidTolls) { onToggleTolls(!state.routeOptions.avoidTolls) }
+                ToggleChip(strings.avoidHighways, state.routeOptions.avoidHighways) { onToggleHighways(!state.routeOptions.avoidHighways) }
+                ToggleChip(strings.avoidFerries, state.routeOptions.avoidFerries) { onToggleFerries(!state.routeOptions.avoidFerries) }
+            }
+        }
+    }
+}
+
+/**
+ * Google Maps-style Compact Bottom Bar for Route Preview on phones:
+ * Shows selected route duration/distance/ETA, sleek alternative route pills, and Cobalt Start button.
+ */
+@Composable
+fun RoutePreviewBottomCard(
+    state: OdaqUiState,
+    isDark: Boolean,
+    onSelectRoute: (Int) -> Unit,
+    onStartNavigation: () -> Unit
+) {
+    val strings = OdaqStrings.of(state.language)
+    val accentBlue = if (isDark) OdaqColors.OdaqBlueLight else OdaqColors.OdaqBlue
+    val selectedRoute = state.selectedRoute
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        if (state.isRouting) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)
+            ) {
+                CircularProgressIndicator(color = accentBlue, modifier = Modifier.size(24.dp), strokeWidth = 2.5.dp)
+                Spacer(Modifier.width(10.dp))
+                Text(strings.recalculating, fontSize = 13.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        } else if (selectedRoute != null) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text(
+                            text = GeoMath.formatDuration(selectedRoute.durationSeconds, state.language),
+                            fontSize = 23.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = when {
+                                selectedRoute.trafficDelaySeconds >= 420 -> OdaqColors.TrafficRed
+                                selectedRoute.trafficDelaySeconds >= 120 -> OdaqColors.TrafficOrange
+                                else -> MaterialTheme.colorScheme.onSurface
+                            }
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "(${GeoMath.formatDistance(selectedRoute.distanceMeters, state.language, state.distanceUnit)})",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    val sub = buildString {
+                        if (selectedRoute.summary.isNotBlank()) append(selectedRoute.summary)
+                        if (selectedRoute.summary.isNotBlank()) append(" • ")
+                        append("${GeoMath.formatEta(selectedRoute.durationSeconds)} ${strings.arrivalLabel}")
+                    }
+                    Text(
+                        text = sub,
+                        fontSize = 12.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            if (state.routes.size > 1) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    state.routes.forEachIndexed { idx, r ->
+                        val isSel = idx == state.selectedRouteIndex
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (isSel) OdaqColors.OdaqBlue.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+                                .border(1.dp, if (isSel) OdaqColors.OdaqBlue else Color.Transparent, RoundedCornerShape(12.dp))
+                                .clickable { onSelectRoute(idx) }
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = "${GeoMath.formatDuration(r.durationSeconds, state.language)} • ${GeoMath.formatDistance(r.distanceMeters, state.language, state.distanceUnit)}",
+                                fontSize = 12.sp,
+                                fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
+                                color = if (isSel) accentBlue else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+
+            Button(
+                onClick = onStartNavigation,
+                colors = ButtonDefaults.buttonColors(containerColor = OdaqColors.OdaqBlue, contentColor = Color.White),
+                shape = RoundedCornerShape(24.dp),
+                modifier = Modifier.fillMaxWidth().height(50.dp)
+            ) {
+                Icon(Icons.Rounded.Navigation, null, modifier = Modifier.size(19.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(strings.startNow, fontWeight = FontWeight.Bold, fontSize = 15.5.sp)
+            }
+        }
+    }
+}
+
 @Composable
 fun OfflineMapsPanel(
     regions: List<OfflineRegionStatus>,
@@ -1565,7 +1835,7 @@ fun SettingsPanel(
             )
         }
 
-        // 1. Appearance & Themes (Auto / Light / Dark / AMOLED)
+        // 1. Appearance & Theme (Auto / Light / Dark / AMOLED)
         SectionHeader(strings.sectionAppearance)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
             ToggleChip(strings.themeAuto, state.themeMode == MapThemeMode.AUTO, Modifier.weight(1f)) { onThemeChange(MapThemeMode.AUTO) }
@@ -1574,52 +1844,25 @@ fun SettingsPanel(
             ToggleChip(strings.themeAmoled, state.themeMode == MapThemeMode.AMOLED, Modifier.weight(1f)) { onThemeChange(MapThemeMode.AMOLED) }
         }
 
-        // 2. Map Style & Units
-        SectionHeader(strings.sectionMapUnits)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-            ToggleChip(strings.layer3d, state.mapLayer == MapLayerType.VECTOR_3D, Modifier.weight(1f)) { onLayerChange(MapLayerType.VECTOR_3D) }
-            ToggleChip(strings.layer2d, state.mapLayer == MapLayerType.VECTOR_2D, Modifier.weight(1f)) { onLayerChange(MapLayerType.VECTOR_2D) }
-            ToggleChip(strings.layerSatellite, state.mapLayer == MapLayerType.SATELLITE, Modifier.weight(1f)) { onLayerChange(MapLayerType.SATELLITE) }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+        // 2. Navigation (Voice & Speed)
+        SectionHeader(strings.sectionNavTraffic)
+        SettingSwitchRow(strings.voiceGuidance, state.voiceEnabled, onVoiceToggle)
+        SettingSwitchRow(strings.speedAlerts, state.speedAlertsEnabled, onSpeedAlertToggle)
+
+        // 3. Distance Units & Language
+        SectionHeader(strings.unitsLabel)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             ToggleChip(strings.unitKm, state.distanceUnit == DistanceUnit.KM, Modifier.weight(1f)) { onDistanceUnitChange(DistanceUnit.KM) }
             ToggleChip(strings.unitMiles, state.distanceUnit == DistanceUnit.MILES, Modifier.weight(1f)) { onDistanceUnitChange(DistanceUnit.MILES) }
         }
-
-        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
-
-        // 3. Navigation, Voice & Traffic
-        SectionHeader(strings.sectionNavTraffic)
-        SettingSwitchRow(strings.liveTraffic, state.trafficOverlayEnabled, onTrafficToggle)
-        SettingSwitchRow(strings.voiceGuidance, state.voiceEnabled, onVoiceToggle)
-        SettingSwitchRow(strings.speedAlerts, state.speedAlertsEnabled, onSpeedAlertToggle)
-        SettingSwitchRow(strings.batterySaver, state.batterySaverEnabled, onBatterySaverToggle)
-
-        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
-
-        // 4. Offline, Saved & Privacy
-        SectionHeader(strings.sectionDataPrivacy)
-        SettingsLinkRow(Icons.Rounded.CloudDownload, strings.offlineMaps, onOpenOffline)
-        SettingsLinkRow(Icons.Rounded.Bookmark, "${strings.favorites} & ${strings.tripStats}", onOpenSavedHub)
-        SettingSwitchRow(strings.locationHistory, state.locationHistoryEnabled, onHistoryToggle)
-        OutlinedButton(
-            onClick = onClearData,
-            shape = RoundedCornerShape(14.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Icon(Icons.Rounded.Delete, null, tint = OdaqColors.TrafficRed, modifier = Modifier.size(17.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(strings.clearAllData, color = OdaqColors.TrafficRed, fontSize = 13.sp)
-        }
-
-        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
-
-        // 5. Language, Updates, Help & Open Source Licenses
-        SectionHeader(strings.sectionApp)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             ToggleChip("Türkçe", state.language == AppLanguage.TURKISH, Modifier.weight(1f)) { onLanguageChange(AppLanguage.TURKISH) }
             ToggleChip("English", state.language == AppLanguage.ENGLISH, Modifier.weight(1f)) { onLanguageChange(AppLanguage.ENGLISH) }
         }
+
+        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+
+        // 4. Updates & Local Data
         OutlinedButton(
             onClick = onCheckUpdates,
             shape = RoundedCornerShape(14.dp),
@@ -1627,7 +1870,7 @@ fun SettingsPanel(
         ) {
             Icon(Icons.Rounded.SystemUpdate, null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
-            Text(strings.checkUpdates, fontSize = 13.sp)
+            Text(strings.checkUpdates, fontSize = 13.5.sp)
         }
         state.updateStatusMessage?.let { msg ->
             Text(msg, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1639,28 +1882,60 @@ fun SettingsPanel(
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("v${state.availableUpdate.versionName} İndir ve Kur (SHA-256)")
+                Text("v${state.availableUpdate.versionName} İndir ve Kur")
             }
         }
         state.updateDownloadProgress?.let { pct ->
             LinearProgressIndicator(progress = { pct / 100f }, modifier = Modifier.fillMaxWidth())
         }
 
-        Text(
-            "${strings.helpTitle}: ${strings.helpNote}",
-            fontSize = 11.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Text(
-            "${strings.openLicenses}: OpenStreetMap (ODbL 1.0), MapLibre Native (BSD-2), Valhalla (MIT), OpenFreeMap, EOxCloudless (CC BY 4.0), TomTom Orbis Traffic.",
-            fontSize = 11.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Text(
-            strings.androidAutoNote,
-            fontSize = 11.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        TextButton(
+            onClick = onClearData,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Icon(Icons.Rounded.Delete, null, tint = OdaqColors.TrafficRed, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(strings.clearAllData, color = OdaqColors.TrafficRed, fontSize = 13.sp)
+        }
+    }
+}
+
+/**
+ * Google Maps-style Profile/Menu Sheet opened from the circular button inside the search bar.
+ */
+@Composable
+fun OdaqMenuSheet(
+    state: OdaqUiState,
+    isDark: Boolean,
+    onOpenOffline: () -> Unit,
+    onOpenSavedHub: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onCheckUpdates: () -> Unit,
+    onClose: () -> Unit
+) {
+    val strings = OdaqStrings.of(state.language)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            OdaqBrandMark(size = 24.dp, isDark = isDark)
+            Spacer(Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text("ODAQ MAPS", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                Text("v${BuildConfig.VERSION_NAME}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            IconButton(onClick = onClose, modifier = Modifier.size(32.dp)) {
+                Icon(Icons.Rounded.Close, contentDescription = "Close", tint = MaterialTheme.colorScheme.onSurface)
+            }
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+        SettingsLinkRow(Icons.Rounded.CloudDownload, strings.offlineMaps, onOpenOffline)
+        SettingsLinkRow(Icons.Rounded.Bookmark, strings.savedTab, onOpenSavedHub)
+        SettingsLinkRow(Icons.Rounded.Settings, strings.settings, onOpenSettings)
+        SettingsLinkRow(Icons.Rounded.SystemUpdate, strings.checkUpdates, onCheckUpdates)
     }
 }
 
@@ -1823,9 +2098,17 @@ private fun ModeChip(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center
     ) {
-        Icon(icon, null, tint = if (selected) Color.White else MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(17.dp))
-        Spacer(Modifier.width(5.dp))
-        Text(label, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface)
+        Icon(icon, null, tint = if (selected) Color.White else MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(4.dp))
+        Text(
+            text = label,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 

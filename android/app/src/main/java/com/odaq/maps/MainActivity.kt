@@ -65,6 +65,16 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val locationProviderReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == LocationManager.PROVIDERS_CHANGED_ACTION ||
+                intent?.action == LocationManager.MODE_CHANGED_ACTION
+            ) {
+                syncDeviceLocationState()
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
@@ -78,6 +88,7 @@ class MainActivity : ComponentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         registerStopNavReceiver()
+        registerLocationProviderReceiver()
         checkInitialLocationPermission()
         syncDeviceLocationState()
         handleIncomingIntent(intent)
@@ -222,8 +233,22 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun registerLocationProviderReceiver() {
+        val filter = IntentFilter().apply {
+            addAction(LocationManager.PROVIDERS_CHANGED_ACTION)
+            addAction(LocationManager.MODE_CHANGED_ACTION)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(locationProviderReceiver, filter, Context.RECEIVER_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(locationProviderReceiver, filter)
+        }
+    }
+
     override fun onDestroy() {
         runCatching { unregisterReceiver(stopNavReceiver) }
+        runCatching { unregisterReceiver(locationProviderReceiver) }
         super.onDestroy()
     }
 }

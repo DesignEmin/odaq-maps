@@ -8,19 +8,16 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <link rel="icon" type="image/png" sizes="64x64" href="assets/favicon-64.png" />
+  <link rel="apple-touch-icon" href="assets/odaq-maps-icon.png" />
+  <meta name="theme-color" content="#0B1018" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
   <header class="site-header">
     <div class="container header-inner">
       <a href="#" class="brand" aria-label="ODAQ MAPS">
-        <svg class="brand-mark" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-          <rect width="36" height="36" rx="10" fill="#14181F" stroke="rgba(255,255,255,0.16)" />
-          <circle cx="18" cy="19" r="9.5" stroke="#F4F6F9" stroke-width="2.4" />
-          <circle cx="18" cy="19" r="4.1" fill="#1B6EF3" />
-          <path d="M18 4.8L20.5 8.8H15.5L18 4.8Z" fill="#1B6EF3" />
-        </svg>
+        <img class="brand-mark" src="assets/odaq-maps-icon.png" alt="" width="36" height="36" />
         <span>ODAQ MAPS</span>
       </a>
 
@@ -37,7 +34,7 @@
           <button id="lang-tr" class="lang-btn active" type="button">TR</button>
           <button id="lang-en" class="lang-btn" type="button">EN</button>
         </div>
-        <a id="header-download-btn" href="https://github.com/DesignEmin/odaq-maps/releases/download/v1.1.0/ODAQ-Maps-v1.1.0-release.apk" download class="btn btn-primary btn-sm" data-i18n="btnDownloadShort">APK İndir</a>
+        <a id="header-download-btn" href="https://github.com/DesignEmin/odaq-maps/releases/download/v2.0.0/ODAQ-Maps-v2.0.0-release.apk" download class="btn btn-primary btn-sm" data-i18n="btnDownloadShort">APK İndir</a>
       </div>
     </div>
   </header>
@@ -54,7 +51,7 @@
           </p>
 
           <div class="hero-cta-row">
-            <a id="primary-download-btn" href="https://github.com/DesignEmin/odaq-maps/releases/download/v1.1.0/ODAQ-Maps-v1.1.0-release.apk" download class="btn btn-primary btn-large">
+            <a id="primary-download-btn" href="https://github.com/DesignEmin/odaq-maps/releases/download/v2.0.0/ODAQ-Maps-v2.0.0-release.apk" download class="btn btn-primary btn-large">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
                 <polyline points="7 10 12 15 17 10" />
@@ -66,8 +63,8 @@
           </div>
 
           <div class="download-meta">
-            <span><strong data-i18n="metaVersionLabel">Sürüm:</strong> <span id="apk-version">v1.1.0</span></span>
-            <span><strong data-i18n="metaSizeLabel">Boyut:</strong> <span id="apk-size">49.5 MB</span></span>
+            <span><strong data-i18n="metaVersionLabel">Sürüm:</strong> <span id="apk-version">v2.0.0</span></span>
+            <span><strong data-i18n="metaSizeLabel">Boyut:</strong> <span id="apk-size">50.4 MB</span></span>
             <span><strong data-i18n="metaAndroidLabel">Sistem:</strong> Android 8.0+ (ARM64 / ARMv7 / x86_64)</span>
             <span><strong>Paket:</strong> com.odaq.maps</span>
           </div>
@@ -75,7 +72,7 @@
           <div class="sha-box">
             <div data-i18n="shaLabel">İmzalı Sürüm SHA-256 Doğrulama Kodu:</div>
             <div class="sha-row">
-              <code id="apk-sha256" class="sha-code">c29419966af16418affa678d38ee7638caa68a048a118f3ef6fcd9273aa4fffa</code>
+              <code id="apk-sha256" class="sha-code">84fbe014630ab7855cf0e06eae74a8be8ca95c1394e9d447af20b7d657c9efa3</code>
               <button id="copy-sha-btn" class="copy-btn" type="button" data-i18n="btnCopy">Kopyala</button>
             </div>
           </div>
@@ -184,7 +181,7 @@
             <ol class="steps-list">
               <li>
                 <span class="step-num">1</span>
-                <div data-i18n="inst1"><strong>İndir butonuna dokunun:</strong> İmzalı <code>ODAQ-Maps-v1.0.0-release.apk</code> dosyası doğrudan cihazınıza iner.</div>
+                <div data-i18n="inst1"><strong>İndir butonuna dokunun:</strong> İmzalı <code>ODAQ-Maps-v2.0.0-release.apk</code> dosyası doğrudan cihazınıza iner.</div>
               </li>
               <li>
                 <span class="step-num">2</span>
@@ -197,14 +194,14 @@
             </ol>
 
             <div style="margin-top: 22px;">
-              <a id="secondary-download-btn" href="https://github.com/DesignEmin/odaq-maps/releases/download/v1.1.0/ODAQ-Maps-v1.1.0-release.apk" download class="btn btn-primary" data-i18n="btnDownloadNow">ODAQ MAPS v1.0.0 APK İndir</a>
+              <a id="secondary-download-btn" href="https://github.com/DesignEmin/odaq-maps/releases/download/v2.0.0/ODAQ-Maps-v2.0.0-release.apk" download class="btn btn-primary" data-i18n="btnDownloadNow">ODAQ MAPS v2.0.0 APK İndir</a>
             </div>
           </div>
 
           <div class="glass-card">
             <h3 data-i18n="specTitle">Sistem Gereksinimleri &amp; Sürüm Notları</h3>
             <table class="specs-table">
-              <tr><td data-i18n="spVer">Güncel Sürüm</td><td id="spec-version">1.0.0 (Build 10000)</td></tr>
+              <tr><td data-i18n="spVer">Güncel Sürüm</td><td id="spec-version">2.0.0 (Build 20000)</td></tr>
               <tr><td data-i18n="spPkg">Paket Adı</td><td>com.odaq.maps</td></tr>
               <tr><td data-i18n="spOs">Minimum Android</td><td>Android 8.0 (API 26) — Target API 35</td></tr>
               <tr><td data-i18n="spSign">İmzalama</td><td>RSA-4096 APK Signature v1/v2/v3</td></tr>
@@ -212,7 +209,7 @@
               <tr><td data-i18n="spDate">Yayın Tarihi</td><td id="spec-date">2026-12-15</td></tr>
             </table>
             <p style="margin-top: 14px; font-size: 13.5px; color: var(--slate-300);" data-i18n="releaseNotesText">
-              <strong>v1.0.0 İlk Kararlı Sürüm:</strong> MapLibre Native 3B vektör haritalar, OpenFreeMap, EOxCloudless uydu katmanı, Valhalla Türkçe sesli navigasyon, TomTom canlı trafik &amp; olaylar, çevrim dışı Türkiye paketleri, telefon/tablet/DeX arayüzü, ana ekran widget'ı ve SHA-256 doğrulamalı güncelleme sistemi.
+              <strong>v2.0.0 Premium UI/UX 2.0:</strong> Onaylanmış yeni ODAQ MAPS simgesi (adaptive + Samsung One UI monokrom tema), Liquid Glass tasarım sistemi, Otomatik/Gündüz/Gece/AMOLED temaları, 3 kademeli sürüklenebilir ana panel, "Nereye gidiyoruz?" araması, yeniden çizilmiş ODAQ harita stili ve 3B binalar, kompakt kontrol grubu, yeni navigasyon ekranı (şerit kapsülü, hız limiti, mat kobalt rota), kilit ekranı bildirimi ve km/mil desteği.
             </p>
           </div>
         </div>
@@ -294,6 +291,7 @@
   <footer class="site-footer">
     <div class="container footer-inner">
       <div class="brand">
+        <img class="brand-mark" src="assets/odaq-maps-icon.png" alt="" width="28" height="28" />
         <span>ODAQ MAPS</span>
       </div>
       <div data-i18n="footerCopy">© 2026 ODAQ. Tüm hakları saklıdır. Harita verileri © OpenStreetMap katkıda bulunanları.</div>

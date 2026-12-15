@@ -5,6 +5,7 @@ import com.odaq.maps.data.local.OdaqMapsDatabase
 import com.odaq.maps.data.local.OdaqPreferences
 import com.odaq.maps.data.offline.OfflineMapManager
 import com.odaq.maps.data.offline.OfflineRouterEngine
+import com.odaq.maps.data.remote.OdaqProxyClient
 import com.odaq.maps.data.remote.RoutingRepository
 import com.odaq.maps.data.remote.SearchRepository
 import com.odaq.maps.data.remote.TrafficRepository
@@ -26,6 +27,8 @@ class OdaqMapsApplication : Application() {
     lateinit var prefs: OdaqPreferences
         private set
     lateinit var offlineRouter: OfflineRouterEngine
+        private set
+    lateinit var proxyClient: OdaqProxyClient
         private set
     lateinit var searchRepository: SearchRepository
         private set
@@ -55,10 +58,11 @@ class OdaqMapsApplication : Application() {
 
         database = OdaqMapsDatabase.getInstance(this)
         prefs = OdaqPreferences(this)
+        proxyClient = OdaqProxyClient(this, httpClient, prefs)
         offlineRouter = OfflineRouterEngine(this)
-        searchRepository = SearchRepository(httpClient, database.dao(), prefs)
-        trafficRepository = TrafficRepository(httpClient, prefs)
-        routingRepository = RoutingRepository(httpClient, prefs, offlineRouter)
+        searchRepository = SearchRepository(httpClient, database.dao(), proxyClient)
+        trafficRepository = TrafficRepository(proxyClient)
+        routingRepository = RoutingRepository(httpClient, proxyClient, offlineRouter)
         offlineMapManager = OfflineMapManager(this, database.dao(), httpClient, offlineRouter)
         locationTracker = LocationTracker(this)
         voiceNavigator = VoiceNavigator(this).apply {

@@ -328,30 +328,13 @@ fun ExploreAndSearchPanel(
                     }
                 }
             } else if (state.searchQuery.length >= 2) {
-                Column(modifier = Modifier.padding(vertical = 12.dp)) {
-                    Text(
-                        text = strings.noResults,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                    if (state.tomTomApiKey.isBlank()) {
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = if (state.language == AppLanguage.TURKISH)
-                                "İpucu: Daha geniş sanayi/işletme araması için Ayarlar'dan ücretsiz TomTom API anahtarı ekleyebilirsiniz."
-                            else
-                                "Tip: Add a free TomTom API key in Settings for broader commercial business search.",
-                            color = OdaqColors.OdaqBlue,
-                            fontSize = 11.5.sp,
-                            modifier = Modifier.clickable {
-                                focusManager.clearFocus()
-                                keyboardController?.hide()
-                                onOpenSettings()
-                            }
-                        )
-                    }
-                }
+                Text(
+                    text = strings.noResults,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.padding(vertical = 12.dp)
+                )
             } else if (recentSearches.isNotEmpty()) {
                 Text(
                     text = strings.recentSearches,
@@ -402,14 +385,15 @@ private fun TrafficStatusStrip(state: OdaqUiState, onOpenSettings: () -> Unit) {
     val strings = OdaqStrings.of(state.language)
     val (dotColor, label) = when {
         !state.isOnline -> OdaqColors.TrafficOrange to strings.trafficOfflineNote
+        state.maintenanceBanner != null -> OdaqColors.TrafficOrange to state.maintenanceBanner
         state.trafficState.status == TrafficProviderStatus.ACTIVE_TOMTOM -> {
             val ts = state.trafficState.lastUpdatedMillis?.let { " • ${GeoMath.formatTimestamp(it)}" }.orEmpty()
             val incCount = state.trafficState.incidents.size
-            OdaqColors.TrafficGreen to "${strings.trafficActive}$ts (${incCount})"
+            OdaqColors.TrafficGreen to "${strings.trafficActive}$ts ($incCount)"
         }
         state.trafficState.status == TrafficProviderStatus.QUOTA_EXCEEDED ->
             OdaqColors.TrafficOrange to strings.trafficQuotaReached
-        else -> OdaqColors.SlateTextDark to strings.trafficNeedsKey
+        else -> OdaqColors.OdaqBlue to (if (state.language == AppLanguage.TURKISH) "ODAQ Navigasyon Hazır" else "ODAQ Navigation Ready")
     }
 
     Row(
@@ -996,14 +980,12 @@ fun SettingsPanel(
     onSpeedAlertToggle: (Boolean) -> Unit,
     onBatterySaverToggle: (Boolean) -> Unit,
     onHistoryToggle: (Boolean) -> Unit,
-    onSaveTomTomKey: (String) -> Unit,
     onCheckUpdates: () -> Unit,
     onInstallUpdate: () -> Unit,
     onClearData: () -> Unit,
     onBack: () -> Unit
 ) {
     val strings = OdaqStrings.of(state.language)
-    var keyDraft by remember(state.tomTomApiKey) { mutableStateOf(state.tomTomApiKey) }
 
     Column(
         modifier = Modifier
@@ -1046,40 +1028,12 @@ fun SettingsPanel(
 
         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
 
-        // Feature Toggles
+        // Feature Toggles (Consumer-only — zero API or admin settings!)
         SettingSwitchRow(strings.liveTraffic, state.trafficOverlayEnabled, onTrafficToggle)
         SettingSwitchRow(strings.voiceGuidance, state.voiceEnabled, onVoiceToggle)
         SettingSwitchRow(strings.speedAlerts, state.speedAlertsEnabled, onSpeedAlertToggle)
         SettingSwitchRow(strings.batterySaver, state.batterySaverEnabled, onBatterySaverToggle)
         SettingSwitchRow(strings.locationHistory, state.locationHistoryEnabled, onHistoryToggle)
-
-        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
-
-        // TomTom Free Live Traffic API Key (EncryptedSharedPreferences)
-        Text(strings.tomTomKeyLabel, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-        Text(
-            "Kota: ${state.trafficState.dailyRequestsUsed} / ${state.trafficState.dailyRequestLimit} (Ücretli geçiş kapalı)",
-            fontSize = 11.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        OutlinedTextField(
-            value = keyDraft,
-            onValueChange = { keyDraft = it },
-            placeholder = { Text(strings.tomTomKeyHint, fontSize = 12.sp) },
-            singleLine = true,
-            shape = RoundedCornerShape(14.dp),
-            modifier = Modifier.fillMaxWidth()
-        )
-        Button(
-            onClick = { onSaveTomTomKey(keyDraft) },
-            colors = ButtonDefaults.buttonColors(containerColor = OdaqColors.OdaqBlue, contentColor = Color.White),
-            shape = RoundedCornerShape(14.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Icon(Icons.Rounded.CheckCircle, null, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(strings.saveKey)
-        }
 
         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
 

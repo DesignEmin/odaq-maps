@@ -1,15 +1,11 @@
 # ODAQ MAPS — Proje İlerleme Kaydı
 
-- [x] Ortam doğrulaması (OpenJDK 21, Android SDK 34/35/36, Gradle 8.8, Google Maven Central aynası, ağ erişimi)
-- [x] Açık kaynak harita/rota/trafik teknolojileri ve 2026 lisans/kota analizi
-- [x] Yerel Android projesi (`com.odaq.maps`) kurulumu, RSA-4096 release keystore ve adaptive launcher ikonu
-- [x] Room SQLite yerel veritabanı ve Android Keystore AES-256 şifreli tercihler
-- [x] Nominatim + Overpass + Koordinat + Yerel Çevrim Dışı arama motoru
-- [x] Valhalla (`tr-TR` / `en-US`) + TomTom Traffic Routing + On-device A* Çevrim Dışı rota motoru
-- [x] TomTom Canlı Trafik akış karoları, olaylar (kaza/yol çalışması/kapanma), 3 dk önbellek ve günlük kota koruması
-- [x] MapLibre Native 11.13.5 3B/2B/Uydu harita kanvası, parlamasız mat ODAQ mavisi rota ve ODAQ geometrik halka kullanıcı imleci
-- [x] Saf Android GPS takipçisi, Türkçe/İngilizce TTS ses motoru, ekran kapalı/arka plan Foreground Service, ana ekran widget'ı ve SHA-256 doğrulamalı güncelleme yöneticisi
-- [x] Tek elle telefon + bağımsız yan panelli tablet/katlanabilir/DeX Liquid Glass Jetpack Compose arayüzü
-- [x] Birim testleri (6/6 geçti), R8 release APK derlemesi ve `apksigner` v2/v3 imza doğrulaması (`49.6 MB`)
-- [x] Ankara, İstanbul ve İzmir canlı veri/rota API testleri
-- [x] Resmî ürün ve doğrudan APK indirme internet sitesi (`website/`) + `api/update.json` + görsel/indirme doğrulaması
+- [x] **v1.0.0:** İlk kararlı yerel Android uygulaması (`com.odaq.maps`), MapLibre Native 3B harita, OpenFreeMap, EOxCloudless uydu, Valhalla Türkçe sesli navigasyon, çevrim dışı Türkiye paketleri, telefon/tablet/DeX arayüzü, ana ekran widget'ı, SHA-256 doğrulamalı güncelleme sistemi ve resmî indirme sitesi.
+- [x] **v1.0.1:** Klavye üstü sabitlenen arama deneyimi (`imePadding`), 5 katmanlı paralel Türkiye araması (ArcGIS Suggest+Resolve, Photon, Nominatim TR, Overpass), tam ekran çentik/cutout uyumu ve çakışmasız pusula yerleşimi.
+- [x] **v1.1.0 — TomTom Orbis Proxy & ODAQ ADMIN:**
+  - [x] Sunucu taraflı güvenli TomTom Orbis API Proxy (`backend/src/core.mjs`, Cloudflare Workers `worker.js` + Node.js `server.mjs`)
+  - [x] AES-256-GCM sunucu anahtar kasası, PBKDF2-SHA256 + RFC 6238 TOTP 2FA yönetici girişi, HMAC oturum belirteci, brute-force koruması
+  - [x] Ücretsiz kota koruması (%50 / %75 / %90 / %100 otomatik uyarı, ücretli geçiş kapalı, cihaz/IP hız sınırlama)
+  - [x] Normal kullanıcı uygulamasından tüm API anahtarı / geliştirici ayarları kaldırıldı (`OdaqProxyClient` ile sıfır yapılandırma deneyimi)
+  - [x] Normal indirme sitesinden tamamen ayrı, şifreli **ODAQ ADMIN** paneli (`website/admin/`)
+  - [x] 8/8 güvenlik, 2FA, anahtar rotasyonu, bakım modu ve kota koruma testi geçti

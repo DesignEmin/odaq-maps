@@ -289,7 +289,6 @@ fun OdaqMapsScreen(
                                 onSpeedAlertToggle = { viewModel.setSpeedAlertsEnabled(it) },
                                 onBatterySaverToggle = { viewModel.setBatterySaverEnabled(it) },
                                 onHistoryToggle = { viewModel.setLocationHistoryEnabled(it) },
-                                onSaveTomTomKey = { viewModel.saveTomTomApiKey(it) },
                                 onCheckUpdates = { viewModel.checkForUpdates() },
                                 onInstallUpdate = { viewModel.installAvailableUpdate() },
                                 onClearData = { viewModel.clearAllLocalData() },

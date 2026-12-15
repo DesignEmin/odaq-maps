@@ -113,7 +113,7 @@ data class OdaqUiState(
     val speedAlertsEnabled: Boolean = true,
     val batterySaverEnabled: Boolean = false,
     val locationHistoryEnabled: Boolean = false,
-    val tomTomApiKey: String = "",
+    val maintenanceBanner: String? = null,
     val updateManifestUrl: String = "",
     val updateStatusMessage: String? = null,
     val availableUpdate: AppUpdateInfo? = null,
@@ -140,7 +140,6 @@ class OdaqViewModel(application: Application) : AndroidViewModel(application) {
             speedAlertsEnabled = prefs.speedAlertEnabled,
             batterySaverEnabled = prefs.batterySaverEnabled,
             locationHistoryEnabled = prefs.locationHistoryEnabled,
-            tomTomApiKey = prefs.tomTomApiKey,
             updateManifestUrl = prefs.updateManifestUrl,
             routeOptions = RouteOptions(
                 avoidTolls = prefs.avoidTolls,
@@ -199,6 +198,15 @@ class OdaqViewModel(application: Application) : AndroidViewModel(application) {
                 .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
                 .build()
             connectivityManager.registerNetworkCallback(req, networkCallback)
+        }
+
+        viewModelScope.launch {
+            val cfg = app.proxyClient.refreshConfig(force = true)
+            if (cfg.maintenanceMode) {
+                val msg = if (_uiState.value.language == AppLanguage.TURKISH)
+                    cfg.maintenanceMessageTr else cfg.maintenanceMessageEn
+                _uiState.update { it.copy(maintenanceBanner = msg.ifBlank { null }) }
+            }
         }
 
         // Observe GPS fixes
@@ -1012,24 +1020,6 @@ class OdaqViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(locationHistoryEnabled = enabled) }
     }
 
-    fun saveTomTomApiKey(key: String) {
-        prefs.tomTomApiKey = key
-        _uiState.update { it.copy(tomTomApiKey = key.trim()) }
-        showBanner(
-            if (_uiState.value.language == AppLanguage.TURKISH)
-                "TomTom API anahtarı şifreli olarak kaydedildi"
-            else
-                "TomTom API key saved securely"
-        )
-        // Trigger immediate refresh around current viewport
-        refreshTraffic(
-            lastMapCenter.lat - 0.12,
-            lastMapCenter.lon - 0.15,
-            lastMapCenter.lat + 0.12,
-            lastMapCenter.lon + 0.15
-        )
-    }
-
     fun clearAllLocalData() {
         viewModelScope.launch {
             dao.clearRecentSearches()
@@ -1044,13 +1034,11 @@ class OdaqViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun checkForUpdates(customUrl: String? = null) {
-        val url = customUrl?.takeIf { it.isNotBlank() } ?: _uiState.value.updateManifestUrl
-        prefs.updateManifestUrl = url
+    fun checkForUpdates() {
+        val url = prefs.updateManifestUrl
         viewModelScope.launch {
             _uiState.update {
                 it.copy(
-                    updateManifestUrl = url,
                     updateStatusMessage = if (it.language == AppLanguage.TURKISH)
                         "Güncellemeler denetleniyor…" else "Checking for updates…"
                 )
@@ -1061,7 +1049,9 @@ class OdaqViewModel(application: Application) : AndroidViewModel(application) {
                         it.copy(
                             availableUpdate = null,
                             updateStatusMessage = if (it.language == AppLanguage.TURKISH)
-                                "ODAQ MAPS güncel (v1.0.0)" else "ODAQ MAPS is up to date (v1.0.0)"
+                                "ODAQ MAPS güncel (v${com.odaq.maps.BuildConfig.VERSION_NAME})"
+                            else
+                                "ODAQ MAPS is up to date (v${com.odaq.maps.BuildConfig.VERSION_NAME})"
                         )
                     }
                 }

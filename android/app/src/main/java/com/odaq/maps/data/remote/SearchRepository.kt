@@ -44,7 +44,7 @@ import java.util.concurrent.TimeUnit
 class SearchRepository(
     private val httpClient: OkHttpClient,
     private val dao: OdaqMapsDao,
-    private val prefs: OdaqPreferences
+    private val proxyClient: OdaqProxyClient
 ) {
     private val fastClient: OkHttpClient = httpClient.newBuilder()
         .connectTimeout(5, TimeUnit.SECONDS)
@@ -106,19 +106,21 @@ class SearchRepository(
             return@withContext offlineMatches
         }
 
-        val cacheKey = "${trimmed.lowercase(Locale("tr"))}_${near?.let { "${(it.lat * 20).toInt()}_${(it.lon * 20).toInt()}" } ?: "g"}_${language.code}_${prefs.tomTomApiKey.isNotBlank()}"
+        val cfg = proxyClient.refreshConfig(force = false)
+        val orbisEnabled = !cfg.maintenanceMode && cfg.features.orbisSearch
+
+        val cacheKey = "${trimmed.lowercase(Locale("tr"))}_${near?.let { "${(it.lat * 20).toInt()}_${(it.lon * 20).toInt()}" } ?: "g"}_${language.code}_$orbisEnabled"
         searchCache[cacheKey]?.let { (ts, cached) ->
             if (System.currentTimeMillis() - ts < cacheTtlMs) {
                 return@withContext mergeAndRank(trimmed, near, cached, offlineMatches)
             }
         }
 
-        // 3. Fan-out parallel multi-engine search
+        // 3. Fan-out parallel multi-engine search (Server-proxied TomTom Orbis + ArcGIS + Photon + Nominatim + Overpass)
         val combinedOnline = coroutineScope {
             val tomtomDef = async {
-                val key = prefs.tomTomApiKey
-                if (key.isNotBlank() && prefs.hasTomTomQuotaRemaining(1)) {
-                    runCatching { queryTomTomFuzzy(trimmed, near, language, key) }.getOrDefault(emptyList())
+                if (orbisEnabled) {
+                    runCatching { queryProxyOrbisSearch(trimmed, near, language) }.getOrDefault(emptyList())
                 } else emptyList()
             }
             val arcgisDef = async {
@@ -133,7 +135,6 @@ class SearchRepository(
 
             val firstPass = listOf(tomtomDef, arcgisDef, photonDef, nominatimDef).awaitAll().flatten()
 
-            // If multi-word or business query still has few nearby hits, query Overpass local regex (factories/OSB/shops in OSM)
             val overpassExtra = if (trimmed.length >= 3 && firstPass.size < 4 && near != null) {
                 runCatching { queryOverpassByName(trimmed, near) }.getOrDefault(emptyList())
             } else emptyList()
@@ -149,66 +150,50 @@ class SearchRepository(
     }
 
     /**
-     * TomTom Fuzzy Search API v2 (when free TomTom key is entered) — rich Turkish business/industrial/POI directory.
+     * Server-proxied TomTom Orbis Places & Fuzzy Search — finds Turkish factories, OSB firms, shops, and house numbers.
      */
-    private fun queryTomTomFuzzy(
+    private fun queryProxyOrbisSearch(
         query: String,
         near: GeoPoint?,
-        language: AppLanguage,
-        apiKey: String
+        language: AppLanguage
     ): List<PlaceResult> {
-        val encoded = URLEncoder.encode(query, "UTF-8").replace("+", "%20")
-        val urlBuilder = "https://api.tomtom.com/search/2/search/$encoded.json".toHttpUrl().newBuilder()
-            .addQueryParameter("key", apiKey)
-            .addQueryParameter("typeahead", "true")
-            .addQueryParameter("limit", "10")
-            .addQueryParameter("maxFuzzyLevel", "3")
-            .addQueryParameter("language", language.localeTag)
+        val url = proxyClient.getSearchUrl(query, near?.lat, near?.lon, language.localeTag)
+        val (code, body) = proxyClient.executeGet(url)
+        if (code !in 200..299) return emptyList()
+        return parseTomTomSearchResults(body, near)
+    }
 
-        if (near != null) {
-            urlBuilder.addQueryParameter("lat", String.format(Locale.US, "%.5f", near.lat))
-            urlBuilder.addQueryParameter("lon", String.format(Locale.US, "%.5f", near.lon))
-        }
-
-        val req = Request.Builder()
-            .url(urlBuilder.build())
-            .header("User-Agent", BuildConfig.APP_USER_AGENT)
-            .build()
-
-        prefs.incrementTomTomUsage(1)
-        fastClient.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) return emptyList()
-            val root = json.parseToJsonElement(resp.body?.string().orEmpty()).jsonObject
-            val arr = root["results"]?.jsonArray ?: return emptyList()
-            return arr.mapNotNull { el ->
-                val obj = el.jsonObject
-                val pos = obj["position"]?.jsonObject ?: return@mapNotNull null
-                val lat = pos["lat"]?.jsonPrimitive?.doubleOrNull ?: return@mapNotNull null
-                val lon = pos["lon"]?.jsonPrimitive?.doubleOrNull ?: return@mapNotNull null
-                val poi = obj["poi"]?.jsonObject
-                val addr = obj["address"]?.jsonObject
-                val name = poi?.get("name")?.jsonPrimitive?.content
-                    ?: addr?.get("freeformAddress")?.jsonPrimitive?.content
-                    ?: return@mapNotNull null
-                val address = addr?.get("freeformAddress")?.jsonPrimitive?.content.orEmpty()
-                val phone = poi?.get("phone")?.jsonPrimitive?.content
-                val website = poi?.get("url")?.jsonPrimitive?.content
-                val category = poi?.get("categories")?.jsonArray?.firstOrNull()?.jsonPrimitive?.content
-                    ?: obj["type"]?.jsonPrimitive?.content
-                    ?: ""
-                PlaceResult(
-                    id = "tt_${obj["id"]?.jsonPrimitive?.content ?: "${lat}_$lon"}",
-                    name = name,
-                    address = address,
-                    lat = lat,
-                    lon = lon,
-                    category = category,
-                    phone = phone,
-                    website = website,
-                    distanceMeters = near?.let { GeoMath.distanceMeters(it.lat, it.lon, lat, lon) },
-                    isOffline = false
-                )
-            }
+    private fun parseTomTomSearchResults(body: String, near: GeoPoint?): List<PlaceResult> {
+        val root = json.parseToJsonElement(body).jsonObject
+        val arr = root["results"]?.jsonArray ?: return emptyList()
+        return arr.mapNotNull { el ->
+            val obj = el.jsonObject
+            val pos = obj["position"]?.jsonObject ?: return@mapNotNull null
+            val lat = pos["lat"]?.jsonPrimitive?.doubleOrNull ?: return@mapNotNull null
+            val lon = pos["lon"]?.jsonPrimitive?.doubleOrNull ?: return@mapNotNull null
+            val poi = obj["poi"]?.jsonObject
+            val addr = obj["address"]?.jsonObject
+            val name = poi?.get("name")?.jsonPrimitive?.content
+                ?: addr?.get("freeformAddress")?.jsonPrimitive?.content
+                ?: return@mapNotNull null
+            val address = addr?.get("freeformAddress")?.jsonPrimitive?.content.orEmpty()
+            val phone = poi?.get("phone")?.jsonPrimitive?.content
+            val website = poi?.get("url")?.jsonPrimitive?.content
+            val category = poi?.get("categories")?.jsonArray?.firstOrNull()?.jsonPrimitive?.content
+                ?: obj["type"]?.jsonPrimitive?.content
+                ?: ""
+            PlaceResult(
+                id = "tt_${obj["id"]?.jsonPrimitive?.content ?: "${lat}_$lon"}",
+                name = name,
+                address = address,
+                lat = lat,
+                lon = lon,
+                category = category,
+                phone = phone,
+                website = website,
+                distanceMeters = near?.let { GeoMath.distanceMeters(it.lat, it.lon, lat, lon) },
+                isOffline = false
+            )
         }
     }
 
@@ -589,6 +574,20 @@ class SearchRepository(
         val cacheKey = "cat_${category.name}_${(center.lat * 100).toInt()}_${(center.lon * 100).toInt()}"
         searchCache[cacheKey]?.let { (ts, cached) ->
             if (System.currentTimeMillis() - ts < cacheTtlMs) return@withContext cached
+        }
+
+        // Try server-proxied TomTom Orbis Nearby Category Search first (restaurants, pharmacies, gas stations, etc.)
+        val cfg = proxyClient.refreshConfig(force = false)
+        if (!cfg.maintenanceMode && cfg.features.orbisSearch) {
+            val orbisNearby = runCatching {
+                val url = proxyClient.getNearbyUrl(category.searchQueryTr, center.lat, center.lon, radiusMeters, "tr-TR")
+                val (code, body) = proxyClient.executeGet(url)
+                if (code in 200..299) parseTomTomSearchResults(body, center) else emptyList()
+            }.getOrDefault(emptyList())
+            if (orbisNearby.isNotEmpty()) {
+                searchCache[cacheKey] = System.currentTimeMillis() to orbisNearby
+                return@withContext orbisNearby
+            }
         }
 
         val overpassQuery = String.format(

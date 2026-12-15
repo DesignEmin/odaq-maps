@@ -1,0 +1,14 @@
+name = "odaq-maps-api"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+ALLOWED_ORIGINS = "https://designemin.github.io"
+
+# Create free KV namespace once via:
+#   npx wrangler kv namespace create ODAQ_KV
+# Then replace the id below and run:
+#   npx wrangler deploy
+[[kv_namespaces]]
+binding = "ODAQ_KV"
+id = "REPLACE_WITH_YOUR_CLOUDFLARE_KV_ID"

@@ -13,7 +13,10 @@ val localProps = Properties().apply {
     if (f.exists()) f.inputStream().use { load(it) }
 }
 
-val tomtomDefaultKey: String = localProps.getProperty("TOMTOM_API_KEY", "")
+val odaqProxyBaseUrl: String = localProps.getProperty(
+    "ODAQ_PROXY_BASE_URL",
+    "https://odaq-maps-api.designemin.workers.dev"
+)
 val updateManifestUrl: String = localProps.getProperty(
     "ODAQ_UPDATE_MANIFEST_URL",
     "https://designemin.github.io/odaq-maps/api/update.json"
@@ -27,17 +30,17 @@ android {
         applicationId = "com.odaq.maps"
         minSdk = 26
         targetSdk = 35
-        versionCode = 10001
-        versionName = "1.0.1"
+        versionCode = 10100
+        versionName = "1.1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
             useSupportLibrary = true
         }
 
-        buildConfigField("String", "DEFAULT_TOMTOM_API_KEY", "\"$tomtomDefaultKey\"")
+        buildConfigField("String", "ODAQ_PROXY_BASE_URL", "\"$odaqProxyBaseUrl\"")
         buildConfigField("String", "UPDATE_MANIFEST_URL", "\"$updateManifestUrl\"")
-        buildConfigField("String", "APP_USER_AGENT", "\"ODAQMaps/1.0.1 (com.odaq.maps; Android)\"")
+        buildConfigField("String", "APP_USER_AGENT", "\"ODAQMaps/1.1.0 (com.odaq.maps; Android)\"")
     }
 
     signingConfigs {

@@ -1,7 +1,5 @@
 package com.odaq.maps.data.remote
 
-import com.odaq.maps.BuildConfig
-import com.odaq.maps.data.local.OdaqPreferences
 import com.odaq.maps.data.model.AppLanguage
 import com.odaq.maps.data.model.IncidentType
 import com.odaq.maps.data.model.TrafficIncident
@@ -17,32 +15,23 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import okhttp3.HttpUrl.Companion.toHttpUrl
-import okhttp3.OkHttpClient
-import okhttp3.Request
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Real-time Live Traffic integration backed by TomTom Traffic APIs (full Turkey TR/TUR coverage).
- * - Strictly ZERO fabricated/simulated traffic data.
- * - Enforces daily free-tier request cap and caching so the user never auto-upgrades to paid billing.
- * - Gracefully degrades when offline, unconfigured, or quota-reached.
+ * Proxy-backed Live Traffic repository powered by server-side TomTom Orbis Maps Traffic API.
+ * - Zero API keys stored on client devices.
+ * - Zero fake or stale traffic data ever displayed as live.
+ * - Seamlessly informs user when offline or when free server quota falls back to core navigation.
  */
 class TrafficRepository(
-    private val httpClient: OkHttpClient,
-    private val prefs: OdaqPreferences
+    private val proxyClient: OdaqProxyClient
 ) {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
     private val incidentCache = ConcurrentHashMap<String, Pair<Long, List<TrafficIncident>>>()
-    private val cacheTtlMs = 3 * 60 * 1000L // 3-minute compliant cache to save free quota
+    private val cacheTtlMs = 2 * 60 * 1000L
 
-    fun getTrafficFlowTileUrl(): String? {
-        val key = prefs.tomTomApiKey
-        if (key.isBlank() || !prefs.hasTomTomQuotaRemaining(1)) return null
-        // TomTom Raster Flow Tiles (relative0 shows green/orange/red real-time traffic intensity)
-        return "https://api.tomtom.com/traffic/map/4/tile/flow/relative0/{z}/{x}/{y}.png?tileSize=256&thickness=5&key=$key"
-    }
+    fun getTrafficFlowTileUrl(): String? = proxyClient.getTrafficTileUrlTemplate()
 
     suspend fun fetchIncidentsForViewport(
         minLat: Double,
@@ -52,14 +41,9 @@ class TrafficRepository(
         language: AppLanguage,
         isOnline: Boolean
     ): TrafficState = withContext(Dispatchers.IO) {
-        val usage = prefs.getDailyTomTomUsage()
-        val cap = prefs.dailyTomTomCap
-
         if (!isOnline) {
             return@withContext TrafficState(
                 status = TrafficProviderStatus.OFFLINE,
-                dailyRequestsUsed = usage,
-                dailyRequestLimit = cap,
                 statusMessage = if (language == AppLanguage.TURKISH)
                     "Çevrim dışı mod: Canlı trafik güncellenemiyor"
                 else
@@ -67,37 +51,38 @@ class TrafficRepository(
             )
         }
 
-        val apiKey = prefs.tomTomApiKey
-        if (apiKey.isBlank()) {
+        val cfg = proxyClient.refreshConfig(force = false)
+        if (cfg.maintenanceMode) {
             return@withContext TrafficState(
-                status = TrafficProviderStatus.NO_API_KEY,
-                dailyRequestsUsed = usage,
-                dailyRequestLimit = cap,
+                status = TrafficProviderStatus.ERROR,
                 statusMessage = if (language == AppLanguage.TURKISH)
-                    "Canlı trafik için Ayarlar'dan ücretsiz TomTom API anahtarı ekleyin (kart gerekmez)"
+                    cfg.maintenanceMessageTr.ifBlank { "Sistem bakımda — temel harita aktif" }
                 else
-                    "Add a free TomTom API key in Settings for live traffic (no credit card required)"
+                    cfg.maintenanceMessageEn.ifBlank { "Maintenance active — core map enabled" }
             )
         }
 
-        if (!prefs.hasTomTomQuotaRemaining(1)) {
+        if (!cfg.features.liveTraffic) {
+            val status = if (cfg.trafficStatus == "QUOTA_EXCEEDED") {
+                TrafficProviderStatus.QUOTA_EXCEEDED
+            } else {
+                TrafficProviderStatus.NO_API_KEY
+            }
             return@withContext TrafficState(
-                status = TrafficProviderStatus.QUOTA_EXCEEDED,
-                dailyRequestsUsed = usage,
-                dailyRequestLimit = cap,
+                status = status,
                 statusMessage = if (language == AppLanguage.TURKISH)
-                    "Günlük ücretsiz trafik kotası doldu — temel navigasyon aktif"
+                    "Temel navigasyon aktif"
                 else
-                    "Daily free traffic quota reached — core navigation remains active"
+                    "Core navigation active"
             )
         }
 
-        // Quantize bbox to 0.05 deg grid (~5km) to maximize cache hits & protect free quota
         val qMinLon = (minLon * 20).toInt() / 20.0
         val qMinLat = (minLat * 20).toInt() / 20.0
         val qMaxLon = ((maxLon * 20).toInt() + 1) / 20.0
         val qMaxLat = ((maxLat * 20).toInt() + 1) / 20.0
-        val cacheKey = String.format(Locale.US, "%.2f,%.2f,%.2f,%.2f_%s", qMinLon, qMinLat, qMaxLon, qMaxLat, language.code)
+        val bbox = String.format(Locale.US, "%.2f,%.2f,%.2f,%.2f", qMinLon, qMinLat, qMaxLon, qMaxLat)
+        val cacheKey = "${bbox}_${language.code}"
 
         incidentCache[cacheKey]?.let { (ts, cached) ->
             if (System.currentTimeMillis() - ts < cacheTtlMs) {
@@ -105,76 +90,47 @@ class TrafficRepository(
                     status = TrafficProviderStatus.ACTIVE_TOMTOM,
                     incidents = cached,
                     lastUpdatedMillis = ts,
-                    dailyRequestsUsed = usage,
-                    dailyRequestLimit = cap,
-                    statusMessage = if (language == AppLanguage.TURKISH) "TomTom Canlı Trafik Aktif" else "TomTom Live Traffic Active"
+                    statusMessage = if (language == AppLanguage.TURKISH) "Canlı Trafik Aktif" else "Live Traffic Active"
                 )
             }
         }
 
-        val bbox = String.format(Locale.US, "%.5f,%.5f,%.5f,%.5f", qMinLon, qMinLat, qMaxLon, qMaxLat)
-        val url = "https://api.tomtom.com/traffic/services/5/incidentDetails".toHttpUrl().newBuilder()
-            .addQueryParameter("key", apiKey)
-            .addQueryParameter("bbox", bbox)
-            .addQueryParameter(
-                "fields",
-                "{incidents{type,geometry{type,coordinates},properties{id,iconCategory,magnitudeOfDelay,events{description},from,to,delay,roadNumbers}}}"
-            )
-            .addQueryParameter("language", if (language == AppLanguage.TURKISH) "tr-TR" else "en-GB")
-            .addQueryParameter("timeValidityFilter", "present")
-            .build()
-
-        val req = Request.Builder()
-            .url(url)
-            .header("User-Agent", BuildConfig.APP_USER_AGENT)
-            .build()
-
+        val url = proxyClient.getIncidentsUrl(bbox, if (language == AppLanguage.TURKISH) "tr-TR" else "en-GB")
         runCatching {
-            val newUsage = prefs.incrementTomTomUsage(1)
-            httpClient.newCall(req).execute().use { resp ->
-                if (resp.code == 403 || resp.code == 429) {
-                    return@withContext TrafficState(
-                        status = TrafficProviderStatus.QUOTA_EXCEEDED,
-                        dailyRequestsUsed = newUsage,
-                        dailyRequestLimit = cap,
-                        statusMessage = if (language == AppLanguage.TURKISH)
-                            "TomTom API kotası doldu veya anahtar yetkisiz — temel navigasyon aktif"
-                        else
-                            "TomTom API quota reached or key invalid — core navigation active"
-                    )
-                }
-                if (!resp.isSuccessful) {
-                    return@withContext TrafficState(
-                        status = TrafficProviderStatus.ERROR,
-                        dailyRequestsUsed = newUsage,
-                        dailyRequestLimit = cap,
-                        statusMessage = "HTTP ${resp.code}"
-                    )
-                }
-                val body = resp.body?.string().orEmpty()
-                val incidents = parseTomTomIncidents(body, language)
-                val now = System.currentTimeMillis()
-                incidentCache[cacheKey] = now to incidents
-                TrafficState(
-                    status = TrafficProviderStatus.ACTIVE_TOMTOM,
-                    incidents = incidents,
-                    lastUpdatedMillis = now,
-                    dailyRequestsUsed = newUsage,
-                    dailyRequestLimit = cap,
-                    statusMessage = if (language == AppLanguage.TURKISH) "TomTom Canlı Trafik Aktif" else "TomTom Live Traffic Active"
+            val (code, body) = proxyClient.executeGet(url)
+            if (code == 429) {
+                return@withContext TrafficState(
+                    status = TrafficProviderStatus.QUOTA_EXCEEDED,
+                    statusMessage = if (language == AppLanguage.TURKISH)
+                        "Canlı trafik yoğunluk nedeniyle geçici duraklatıldı — temel navigasyon aktif"
+                    else
+                        "Live traffic temporarily paused — core navigation active"
                 )
             }
-        }.getOrElse { err ->
+            if (code !in 200..299) {
+                return@withContext TrafficState(
+                    status = TrafficProviderStatus.ERROR,
+                    statusMessage = if (language == AppLanguage.TURKISH) "Temel navigasyon aktif" else "Core navigation active"
+                )
+            }
+            val incidents = parseIncidents(body, language)
+            val now = System.currentTimeMillis()
+            incidentCache[cacheKey] = now to incidents
+            TrafficState(
+                status = TrafficProviderStatus.ACTIVE_TOMTOM,
+                incidents = incidents,
+                lastUpdatedMillis = now,
+                statusMessage = if (language == AppLanguage.TURKISH) "Canlı Trafik Aktif" else "Live Traffic Active"
+            )
+        }.getOrElse {
             TrafficState(
                 status = TrafficProviderStatus.ERROR,
-                dailyRequestsUsed = prefs.getDailyTomTomUsage(),
-                dailyRequestLimit = cap,
-                statusMessage = err.message ?: "Traffic network error"
+                statusMessage = if (language == AppLanguage.TURKISH) "Temel navigasyon aktif" else "Core navigation active"
             )
         }
     }
 
-    private fun parseTomTomIncidents(rawJson: String, language: AppLanguage): List<TrafficIncident> {
+    private fun parseIncidents(rawJson: String, language: AppLanguage): List<TrafficIncident> {
         val root = json.parseToJsonElement(rawJson).jsonObject
         val incidentsArray = root["incidents"]?.jsonArray ?: return emptyList()
         return incidentsArray.mapNotNull { el ->

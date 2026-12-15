@@ -37,7 +37,7 @@ import java.util.Locale
 
 class RoutingRepository(
     private val httpClient: OkHttpClient,
-    private val prefs: OdaqPreferences,
+    private val proxyClient: OdaqProxyClient,
     private val offlineRouter: OfflineRouterEngine
 ) {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
@@ -45,7 +45,7 @@ class RoutingRepository(
 
     /**
      * Calculates primary + alternative routes:
-     * 1. If online + TomTom API key configured + quota available + traffic enabled -> TomTom Traffic-Aware Routing.
+     * 1. If online + ODAQ Proxy TomTom Orbis Routing active + traffic enabled -> TomTom Orbis Traffic-Aware Routing.
      * 2. Otherwise if online -> Valhalla FOSSGIS Open-Source Turn-by-Turn Engine (native Turkish & English).
      * 3. If offline -> On-device ODAQ Offline A* Road Graph Router.
      */
@@ -67,11 +67,11 @@ class RoutingRepository(
             return@withContext listOfNotNull(offline?.copy(waypoints = waypoints))
         }
 
-        // 1. Try TomTom live traffic-aware routing if API key is present & within free quota
-        val apiKey = prefs.tomTomApiKey
-        if (options.useLiveTraffic && apiKey.isNotBlank() && prefs.hasTomTomQuotaRemaining(1)) {
+        // 1. Try server-proxied TomTom Orbis live traffic-aware routing (zero client API key!)
+        val cfg = proxyClient.refreshConfig(force = false)
+        if (options.useLiveTraffic && !cfg.maintenanceMode && cfg.features.orbisRouting) {
             val tomTomRoutes = runCatching {
-                fetchTomTomRoutes(waypoints, options, language, apiKey)
+                fetchProxyOrbisRoutes(waypoints, options, language)
             }.getOrDefault(emptyList())
             if (tomTomRoutes.isNotEmpty()) {
                 return@withContext tomTomRoutes.map { it.copy(waypoints = waypoints) }
@@ -254,47 +254,30 @@ class RoutingRepository(
         )
     }
 
-    private fun fetchTomTomRoutes(
+    private fun fetchProxyOrbisRoutes(
         waypoints: List<PlaceResult>,
         options: RouteOptions,
-        language: AppLanguage,
-        apiKey: String
+        language: AppLanguage
     ): List<NavigationRoute> {
         val locationsPath = waypoints.joinToString(":") {
             String.format(Locale.US, "%.6f,%.6f", it.lat, it.lon)
         }
-        val urlBuilder = "https://api.tomtom.com/routing/1/calculateRoute/$locationsPath/json"
-            .toHttpUrl().newBuilder()
-            .addQueryParameter("key", apiKey)
-            .addQueryParameter("traffic", "true")
-            .addQueryParameter("travelMode", options.mode.tomtomMode)
-            .addQueryParameter("routeType", "fastest")
-            .addQueryParameter("maxAlternatives", "2")
-            .addQueryParameter("instructionsType", "text")
-            .addQueryParameter("language", language.localeTag)
-            .addQueryParameter("sectionType", "traffic")
-            .addQueryParameter("sectionType", "tollRoad")
-            .addQueryParameter("sectionType", "ferry")
-            .addQueryParameter("computeTravelTimeFor", "all")
+        val url = proxyClient.getRouteUrl(
+            locations = locationsPath,
+            mode = options.mode.tomtomMode,
+            langTag = language.localeTag,
+            avoidTolls = options.avoidTolls,
+            avoidHighways = options.avoidHighways,
+            avoidFerries = options.avoidFerries
+        )
 
-        if (options.avoidTolls) urlBuilder.addQueryParameter("avoid", "tollRoads")
-        if (options.avoidHighways) urlBuilder.addQueryParameter("avoid", "motorways")
-        if (options.avoidFerries) urlBuilder.addQueryParameter("avoid", "ferries")
+        val (code, body) = proxyClient.executeGet(url)
+        if (code !in 200..299) return emptyList()
+        val root = json.parseToJsonElement(body).jsonObject
+        val routesArr = root["routes"]?.jsonArray ?: return emptyList()
 
-        val req = Request.Builder()
-            .url(urlBuilder.build())
-            .header("User-Agent", BuildConfig.APP_USER_AGENT)
-            .build()
-
-        prefs.incrementTomTomUsage(1)
-        httpClient.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) return emptyList()
-            val root = json.parseToJsonElement(resp.body?.string().orEmpty()).jsonObject
-            val routesArr = root["routes"]?.jsonArray ?: return emptyList()
-
-            return routesArr.mapIndexedNotNull { idx, rElem ->
-                parseTomTomRoute(rElem.jsonObject, idx, language)
-            }
+        return routesArr.mapIndexedNotNull { idx, rElem ->
+            parseTomTomRoute(rElem.jsonObject, idx, language)
         }
     }
 

@@ -7,8 +7,10 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.Color as AndroidColor
+import android.location.LocationManager
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.speech.RecognizerIntent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -18,6 +20,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.core.content.ContextCompat
+import androidx.core.location.LocationManagerCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowCompat
 import com.odaq.maps.data.model.AppLanguage
@@ -30,6 +33,7 @@ import com.odaq.maps.widget.OdaqQuickNavWidget
 class MainActivity : ComponentActivity() {
 
     private val viewModel: OdaqViewModel by viewModels()
+    private var hasAutoPromptedLocation = false
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -37,6 +41,7 @@ class MainActivity : ComponentActivity() {
         val fineGranted = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
             grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
         viewModel.onLocationPermissionResult(fineGranted)
+        syncDeviceLocationState()
     }
 
     private val voiceSearchLauncher = registerForActivityResult(
@@ -45,6 +50,7 @@ class MainActivity : ComponentActivity() {
         if (result.resultCode == RESULT_OK) {
             val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
             if (!spoken.isNullOrBlank()) {
+                viewModel.openFreshSearch()
                 viewModel.updateSearchQuery(spoken)
                 viewModel.submitSearch(spoken)
             }
@@ -73,15 +79,29 @@ class MainActivity : ComponentActivity() {
 
         registerStopNavReceiver()
         checkInitialLocationPermission()
+        syncDeviceLocationState()
         handleIncomingIntent(intent)
 
         setContent {
             OdaqMapsScreen(
                 viewModel = viewModel,
                 onVoiceSearchRequest = { launchVoiceSearch() },
-                onRequestLocationPermission = { launchLocationPermissionPrompt() }
+                onRequestLocationPermission = { launchLocationPermissionPrompt() },
+                onOpenLocationSettings = { openLocationSettings() }
             )
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val fineOk = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED
+        val coarseOk = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED
+        if (fineOk || coarseOk) {
+            viewModel.onLocationPermissionResult(true)
+        }
+        syncDeviceLocationState()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -125,8 +145,23 @@ class MainActivity : ComponentActivity() {
         if (fineOk || coarseOk) {
             viewModel.onLocationPermissionResult(true)
         } else {
-            // Open the map immediately and surface the clear, unobtrusive first-launch GPS rationale banner
             viewModel.onLocationPermissionMissing()
+            if (!hasAutoPromptedLocation) {
+                hasAutoPromptedLocation = true
+                launchLocationPermissionPrompt()
+            }
+        }
+    }
+
+    private fun syncDeviceLocationState() {
+        val lm = getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+        val gpsEnabled = lm != null && LocationManagerCompat.isLocationEnabled(lm)
+        viewModel.onGpsServiceStateChanged(gpsEnabled)
+    }
+
+    private fun openLocationSettings() {
+        runCatching {
+            startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
         }
     }
 
@@ -167,7 +202,7 @@ class MainActivity : ComponentActivity() {
 
     private fun handleIncomingIntent(intent: Intent?) {
         when (intent?.action) {
-            OdaqQuickNavWidget.ACTION_WIDGET_SEARCH -> viewModel.openSheet(MainSheetMode.SEARCH)
+            OdaqQuickNavWidget.ACTION_WIDGET_SEARCH -> viewModel.openFreshSearch()
             OdaqQuickNavWidget.ACTION_WIDGET_HOME -> viewModel.navigateToSpecialPlace("HOME")
             OdaqQuickNavWidget.ACTION_WIDGET_WORK -> viewModel.navigateToSpecialPlace("WORK")
             OdaqQuickNavWidget.ACTION_WIDGET_PARKED -> viewModel.navigateToSpecialPlace("PARKED_CAR")

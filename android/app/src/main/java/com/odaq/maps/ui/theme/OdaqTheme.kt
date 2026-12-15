@@ -190,25 +190,25 @@ fun LiquidGlassPanel(
     val borderBrush = when {
         isDark && isAmoled -> Brush.verticalGradient(
             colors = listOf(
-                Color(0x40FFFFFF),
-                Color(0x18FFFFFF)
+                Color(0x22FFFFFF),
+                Color(0x0DFFFFFF)
             )
         )
         isDark -> Brush.verticalGradient(
             colors = listOf(
-                Color(0x45FFFFFF),
-                Color(0x18FFFFFF)
+                Color(0x24FFFFFF),
+                Color(0x0EFFFFFF)
             )
         )
         else -> Brush.verticalGradient(
             colors = listOf(
-                Color(0xDCFFFFFF),
-                Color(0x2A0F172A)
+                Color(0xB8FFFFFF),
+                Color(0x160F172A)
             )
         )
     }
 
-    val shadowColor = if (isDark) Color(0x99000000) else Color(0x380F172A)
+    val shadowColor = if (isDark) Color(0x66000000) else Color(0x220F172A)
     val panelContentColor = if (isDark) OdaqColors.OffWhite else OdaqColors.Obsidian
 
     CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides panelContentColor) {
@@ -222,7 +222,7 @@ fun LiquidGlassPanel(
                 )
                 .clip(shape)
                 .background(bgBrush)
-                .border(BorderStroke(1.dp, borderBrush), shape),
+                .border(BorderStroke(0.75.dp, borderBrush), shape),
             content = content
         )
     }

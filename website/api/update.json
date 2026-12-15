@@ -1,12 +1,12 @@
 {
-  "versionCode": 30001,
-  "versionName": "3.0.1",
-  "apkUrl": "https://github.com/DesignEmin/odaq-maps/releases/download/v3.0.1/ODAQ-Maps-v3.0.1-release.apk",
-  "sizeBytes": 52887216,
+  "versionCode": 30100,
+  "versionName": "3.1.0",
+  "apkUrl": "https://github.com/DesignEmin/odaq-maps/releases/download/v3.1.0/ODAQ-Maps-v3.1.0-release.apk",
+  "sizeBytes": 52887221,
   "sizeLabel": "50.4 MB",
-  "sha256": "022188f6dc869793fa192b8dd0768ed0c9214590301c4b9346c28f8ac7ef4954",
+  "sha256": "e48d229b8d9df5970e26e2ce1f3ba0c95a7490b502fe454bf86ae5e0b1a7c268",
   "releaseDate": "2026-12-15",
   "minAndroidSdk": 26,
-  "releaseNotesTr": "v3.0.1 1,90 Milyon Türkiye İşletme İndeksi & Gelişmiş İl/İlçe Arama Motoru: Türkiye işletme kapsamı 1.899.176 kayda çıkarıldı (doğrulanmış Kahramankazan/Saray sanayi kayıtları dahil), parça taramasındaki 120 sonuç kesme hatası giderildi, il/ilçe adı yazıldığında işletme adına öncelik veren akıllı parça seçimi, Kazan ↔ Kahramankazan eşanlamlı ve koordinat-bölge eşleşmesi ile Google Places API sunucu proxy desteği eklendi.",
-  "releaseNotesEn": "v3.0.1 1.90M Türkiye Business Index & Smart Geo-Search Engine: Expanded Türkiye business index to 1,899,176 records, eliminated the 120-row shard truncation bug, added business-first shard selection, Kazan ↔ Kahramankazan synonym + province/district bounding-box matching, and server-side Google Places API proxy support."
+  "releaseNotesTr": "v3.1.0 Sade Google Maps Arayüzü & Kullanım Düzeltmeleri: Geri tuşu artık uygulamadan atmak yerine ekranlar arasında adım adım geri dönüyor, arama kutusu her açılışta temiz başlıyor (eski yazı kalmıyor), açılışta otomatik konum izni + kapalı GPS için tek dokunuşla 'Konumu Aç' yönlendirmesi ve ilk GPS sinyaliyle otomatik odaklama eklendi, arama ekranı tam ekran sadeleştirildi ve göz yoran fazla buton/çerçeveler kaldırıldı.",
+  "releaseNotesEn": "v3.1.0 Calm Google Maps UX Polish: Fixed system Back button to step back cleanly through screens instead of exiting, fresh empty search on every open, automatic startup location permission + 1-tap Turn On Location when GPS is off + first-fix auto-center, full-screen clean Search surface, and decluttered calm UI."
 }

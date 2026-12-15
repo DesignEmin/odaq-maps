@@ -107,7 +107,11 @@ data class UiStrings(
     val saveLabel: String,
     val cancelLabel: String,
     val changeOriginHint: String,
-    val swapRoute: String
+    val swapRoute: String,
+    val gpsDisabledTitle: String,
+    val gpsDisabledBody: String,
+    val turnOnLocation: String,
+    val routeOptionsLabel: String
 )
 
 object OdaqStrings {
@@ -216,7 +220,11 @@ object OdaqStrings {
         saveLabel = "Kaydet",
         cancelLabel = "İptal",
         changeOriginHint = "Başlangıç konumu seçin…",
-        swapRoute = "Yönü değiştir"
+        swapRoute = "Yönü değiştir",
+        gpsDisabledTitle = "Konum (GPS) Kapalı",
+        gpsDisabledBody = "Konumunuzu görmek ve yol tarifi almak için telefonun konumunu açın.",
+        turnOnLocation = "Konumu Aç",
+        routeOptionsLabel = "Seçenekler"
     )
 
     private val en = UiStrings(
@@ -324,7 +332,11 @@ object OdaqStrings {
         saveLabel = "Save",
         cancelLabel = "Cancel",
         changeOriginHint = "Choose starting point…",
-        swapRoute = "Swap"
+        swapRoute = "Swap",
+        gpsDisabledTitle = "Location (GPS) is Off",
+        gpsDisabledBody = "Turn on device location to see where you are and get turn-by-turn directions.",
+        turnOnLocation = "Turn On Location",
+        routeOptionsLabel = "Options"
     )
 
     fun of(language: AppLanguage): UiStrings = if (language == AppLanguage.TURKISH) tr else en

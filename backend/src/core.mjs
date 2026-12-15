@@ -240,15 +240,15 @@ export function createDefaultState() {
       maintenanceMessageEn: "ODAQ MAPS is undergoing maintenance. Offline maps and basic GPS remain available."
     },
     release: {
-      versionCode: 30001,
-      versionName: "3.0.1",
-      apkUrl: "https://github.com/DesignEmin/odaq-maps/releases/download/v3.0.1/ODAQ-Maps-v3.0.1-release.apk",
+      versionCode: 30100,
+      versionName: "3.1.0",
+      apkUrl: "https://github.com/DesignEmin/odaq-maps/releases/download/v3.1.0/ODAQ-Maps-v3.1.0-release.apk",
       sizeLabel: "50.4 MB",
-      sha256: "022188f6dc869793fa192b8dd0768ed0c9214590301c4b9346c28f8ac7ef4954",
+      sha256: "e48d229b8d9df5970e26e2ce1f3ba0c95a7490b502fe454bf86ae5e0b1a7c268",
       releaseDate: today,
       minAndroidSdk: 26,
-      releaseNotesTr: "v3.0.1: 1,90 Milyon Türkiye İşletme İndeksi, 120 sonuç kesme düzeltmesi, il/ilçe akıllı parça seçimi, Kazan ↔ Kahramankazan eşleşmesi ve sunucu taraflı Google Places/TomTom proxy.",
-      releaseNotesEn: "v3.0.1: 1.90M Türkiye Business Index, full-shard scan fix, business-first shard selection, Kazan ↔ Kahramankazan matching, and server-side Google Places/TomTom proxy."
+      releaseNotesTr: "v3.1.0: Geri tuşu adım adım dönüş, aramanın her açılışta temiz gelmesi, otomatik konum izni + kapalı GPS için Konumu Aç yönlendirmesi ve sade Google Maps arayüzü.",
+      releaseNotesEn: "v3.1.0: Step-by-step Back navigation, clean search reset on open, automatic location prompt + Turn On Location for disabled GPS, and calm Google Maps UI."
     },
     stats: {
       totalDownloads: 0,

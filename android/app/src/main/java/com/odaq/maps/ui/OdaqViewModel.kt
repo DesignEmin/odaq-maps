@@ -106,6 +106,7 @@ data class OdaqUiState(
     val sheetMode: MainSheetMode = MainSheetMode.EXPLORE,
     val isOnline: Boolean = true,
     val hasLocationPermission: Boolean = false,
+    val isGpsEnabled: Boolean = true,
     val showLocationRationale: Boolean = false,
     val showLayersSheet: Boolean = false,
     val showSearchPinsOnMap: Boolean = false,
@@ -189,6 +190,7 @@ class OdaqViewModel(application: Application) : AndroidViewModel(application) {
 
     private var searchJob: Job? = null
     private var lastMapCenter = GeoPoint(39.92077, 32.85411) // Default: Ankara Kızılay, Türkiye
+    private var hasAutoCenteredOnFirstFix = false
     private var lastFixForHistory: GpsFix? = null
     private var lastNavFix: GpsFix? = null
     private var offRouteStrikeCount = 0
@@ -258,7 +260,7 @@ class OdaqViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update {
             it.copy(
                 hasLocationPermission = false,
-                showLocationRationale = !prefs.hasDismissedLocationRationale
+                showLocationRationale = true
             )
         }
     }
@@ -269,14 +271,26 @@ class OdaqViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun onLocationPermissionResult(granted: Boolean) {
+        val wasGranted = _uiState.value.hasLocationPermission
         _uiState.update {
             it.copy(
                 hasLocationPermission = granted,
-                showLocationRationale = if (granted) false else it.showLocationRationale
+                showLocationRationale = !granted
             )
         }
-        if (granted) {
+        if (granted && !wasGranted) {
             prefs.hasDismissedLocationRationale = true
+            app.locationTracker.start(
+                batterySaver = _uiState.value.batterySaverEnabled,
+                highFrequencyNav = _uiState.value.activeNav != null
+            )
+        }
+    }
+
+    fun onGpsServiceStateChanged(enabled: Boolean) {
+        val prev = _uiState.value.isGpsEnabled
+        _uiState.update { it.copy(isGpsEnabled = enabled) }
+        if (enabled && !prev && _uiState.value.hasLocationPermission) {
             app.locationTracker.start(
                 batterySaver = _uiState.value.batterySaverEnabled,
                 highFrequencyNav = _uiState.value.activeNav != null
@@ -502,14 +516,118 @@ class OdaqViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /**
+     * Always opens Search with a clean empty query (just like Google Maps) so a previous
+     * search like "file metal" never stays stuck in the box after returning to the map.
+     */
+    fun openFreshSearch() {
+        searchJob?.cancel()
+        _uiState.update {
+            it.copy(
+                sheetMode = MainSheetMode.SEARCH,
+                showLayersSheet = false,
+                showSearchPinsOnMap = false,
+                isPickingOrigin = false,
+                searchQuery = "",
+                searchResults = emptyList(),
+                activeCategory = null,
+                isSearching = false
+            )
+        }
+    }
+
+    fun closeSearchToExplore() {
+        searchJob?.cancel()
+        val wasPickingOrigin = _uiState.value.isPickingOrigin
+        _uiState.update {
+            it.copy(
+                sheetMode = if (wasPickingOrigin) MainSheetMode.ROUTE_PREVIEW else MainSheetMode.EXPLORE,
+                isPickingOrigin = false,
+                isSearching = false,
+                searchQuery = if (it.showSearchPinsOnMap) it.searchQuery else "",
+                searchResults = if (it.showSearchPinsOnMap) it.searchResults else emptyList(),
+                activeCategory = if (it.showSearchPinsOnMap) it.activeCategory else null
+            )
+        }
+    }
+
+    fun closePlaceDetail() {
+        _uiState.update {
+            it.copy(
+                sheetMode = MainSheetMode.EXPLORE,
+                selectedPlace = null,
+                routes = emptyList(),
+                intermediateStops = emptyList(),
+                searchQuery = if (it.showSearchPinsOnMap) it.searchQuery else "",
+                searchResults = if (it.showSearchPinsOnMap) it.searchResults else emptyList()
+            )
+        }
+    }
+
+    /**
+     * Handles Android system Back button cleanly step-by-step.
+     * Returns true if Back was consumed inside the app, or false only on a clean Explore screen.
+     */
+    fun handleBackNavigation(): Boolean {
+        val s = _uiState.value
+        if (s.showLayersSheet) {
+            _uiState.update { it.copy(showLayersSheet = false) }
+            return true
+        }
+        return when (s.sheetMode) {
+            MainSheetMode.ACTIVE_NAV -> {
+                stopActiveNavigation()
+                true
+            }
+            MainSheetMode.ROUTE_PREVIEW -> {
+                if (s.selectedPlace != null) {
+                    _uiState.update {
+                        it.copy(
+                            sheetMode = MainSheetMode.PLACE_DETAIL,
+                            routes = emptyList(),
+                            isRouting = false
+                        )
+                    }
+                } else {
+                    closePlaceDetail()
+                }
+                true
+            }
+            MainSheetMode.PLACE_DETAIL -> {
+                closePlaceDetail()
+                true
+            }
+            MainSheetMode.SEARCH -> {
+                closeSearchToExplore()
+                true
+            }
+            MainSheetMode.SETTINGS, MainSheetMode.OFFLINE_MAPS, MainSheetMode.SAVED_HUB -> {
+                _uiState.update {
+                    it.copy(sheetMode = if (it.activeNav != null) MainSheetMode.ACTIVE_NAV else MainSheetMode.EXPLORE)
+                }
+                true
+            }
+            MainSheetMode.EXPLORE -> {
+                if (s.showSearchPinsOnMap) {
+                    clearSearchPinsOnMap()
+                    true
+                } else {
+                    false
+                }
+            }
+        }
+    }
+
     fun openOriginPicker() {
+        searchJob?.cancel()
         _uiState.update {
             it.copy(
                 isPickingOrigin = true,
                 sheetMode = MainSheetMode.SEARCH,
                 searchQuery = "",
                 searchResults = emptyList(),
-                activeCategory = null
+                activeCategory = null,
+                isSearching = false
             )
         }
     }
@@ -688,6 +806,9 @@ class OdaqViewModel(application: Application) : AndroidViewModel(application) {
                 selectedPlace = place,
                 sheetMode = MainSheetMode.PLACE_DETAIL,
                 showLayersSheet = false,
+                searchQuery = if (it.showSearchPinsOnMap) it.searchQuery else "",
+                searchResults = if (it.showSearchPinsOnMap) it.searchResults else emptyList(),
+                isSearching = false,
                 cameraCommand = CameraCommand(place.lat, place.lon, zoom = 16.2, tilt = tilt)
             )
         }
@@ -984,7 +1105,22 @@ class OdaqViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun handleNewGpsFix(fix: GpsFix) {
-        _uiState.update { it.copy(gpsFix = fix) }
+        val shouldAutoCenter = !hasAutoCenteredOnFirstFix &&
+            _uiState.value.sheetMode == MainSheetMode.EXPLORE &&
+            _uiState.value.selectedPlace == null
+        if (shouldAutoCenter) {
+            hasAutoCenteredOnFirstFix = true
+        }
+        val tilt = if (_uiState.value.mapLayer == MapLayerType.VECTOR_3D) 40.0 else 0.0
+        _uiState.update {
+            it.copy(
+                gpsFix = fix,
+                isGpsEnabled = true,
+                cameraCommand = if (shouldAutoCenter) {
+                    CameraCommand(fix.lat, fix.lon, zoom = 15.6, tilt = tilt, bearing = 0.0)
+                } else it.cameraCommand
+            )
+        }
 
         // Opt-in local-only location history (default OFF)
         if (_uiState.value.locationHistoryEnabled) {

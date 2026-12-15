@@ -1,12 +1,12 @@
 package com.odaq.maps.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -32,11 +32,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Directions
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.GpsFixed
 import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.LocationOff
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Settings
@@ -47,6 +47,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -55,6 +56,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -66,7 +68,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.odaq.maps.data.model.AppLanguage
 import com.odaq.maps.data.model.MapLayerType
-import com.odaq.maps.data.model.MapOrientationMode
 import com.odaq.maps.data.model.PlaceResult
 import com.odaq.maps.data.model.PoiCategory
 import com.odaq.maps.map.OdaqMapCanvas
@@ -93,7 +94,8 @@ import com.odaq.maps.util.OdaqStrings
 fun OdaqMapsScreen(
     viewModel: OdaqViewModel,
     onVoiceSearchRequest: () -> Unit,
-    onRequestLocationPermission: () -> Unit = {}
+    onRequestLocationPermission: () -> Unit = {},
+    onOpenLocationSettings: () -> Unit = {}
 ) {
     val state by viewModel.uiState.collectAsState()
     val savedPlaces by viewModel.savedPlaces.collectAsState()
@@ -112,6 +114,14 @@ fun OdaqMapsScreen(
     val isWideScreen = config.screenWidthDp >= 700
     val isActiveNav = state.activeNav != null && state.sheetMode == MainSheetMode.ACTIVE_NAV
     val activeSearchPins = if (state.showSearchPinsOnMap && !isActiveNav) state.searchResults else emptyList()
+
+    // Intercept system Back so it steps cleanly through panels instead of exiting the app abruptly
+    val canConsumeBack = state.showLayersSheet ||
+        state.sheetMode != MainSheetMode.EXPLORE ||
+        state.showSearchPinsOnMap
+    BackHandler(enabled = canConsumeBack) {
+        viewModel.handleBackNavigation()
+    }
 
     OdaqMapsTheme(darkTheme = isDark, amoled = isAmoled) {
         Box(modifier = Modifier.fillMaxSize()) {
@@ -192,19 +202,19 @@ fun OdaqMapsScreen(
                     onEndNavigation = { viewModel.stopActiveNavigation() }
                 )
             } else if (!isWideScreen && state.sheetMode == MainSheetMode.EXPLORE) {
-                // === GOOGLE MAPS-GRADE PHONE EXPLORE LAYOUT ===
-                // 1. Floating Top Search Bar + Category Pills right over the map (85% unobstructed map!)
+                // === CLEAN, CALM GOOGLE MAPS PHONE EXPLORE LAYOUT ===
                 Column(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .statusBarsPadding()
-                        .padding(top = 10.dp, start = 12.dp, end = 12.dp)
+                        .padding(top = 10.dp, start = 14.dp, end = 14.dp)
                         .fillMaxWidth()
                 ) {
+                    // Single clean search pill — no duplicate gear icon, always opens fresh empty search
                     LiquidGlassPanel(
                         isDark = isDark,
                         shape = RoundedCornerShape(28.dp),
-                        elevation = 10.dp,
+                        elevation = 6.dp,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -212,10 +222,10 @@ fun OdaqMapsScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(52.dp)
-                                .clickable { viewModel.openSheet(MainSheetMode.SEARCH) }
-                                .padding(start = 14.dp, end = 6.dp)
+                                .clickable { viewModel.openFreshSearch() }
+                                .padding(start = 16.dp, end = 8.dp)
                         ) {
-                            OdaqBrandMark(size = 22.dp, isDark = isDark)
+                            OdaqBrandMark(size = 21.dp, isDark = isDark)
                             Spacer(Modifier.width(12.dp))
                             Text(
                                 text = if (state.showSearchPinsOnMap && state.searchQuery.isNotBlank()) state.searchQuery else strings.searchHint,
@@ -229,7 +239,7 @@ fun OdaqMapsScreen(
                             if (state.showSearchPinsOnMap) {
                                 IconButton(
                                     onClick = { viewModel.clearSearchPinsOnMap() },
-                                    modifier = Modifier.size(38.dp)
+                                    modifier = Modifier.size(40.dp)
                                 ) {
                                     Icon(
                                         Icons.Rounded.Close,
@@ -241,7 +251,7 @@ fun OdaqMapsScreen(
                             } else {
                                 IconButton(
                                     onClick = onVoiceSearchRequest,
-                                    modifier = Modifier.size(38.dp)
+                                    modifier = Modifier.size(40.dp)
                                 ) {
                                     Icon(
                                         Icons.Rounded.Mic,
@@ -251,23 +261,12 @@ fun OdaqMapsScreen(
                                     )
                                 }
                             }
-                            IconButton(
-                                onClick = { viewModel.openSheet(MainSheetMode.SETTINGS) },
-                                modifier = Modifier.size(38.dp)
-                            ) {
-                                Icon(
-                                    Icons.Rounded.Settings,
-                                    contentDescription = strings.settings,
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
                         }
                     }
 
-                    Spacer(Modifier.height(9.dp))
+                    Spacer(Modifier.height(10.dp))
 
-                    // Google Maps-style floating category pills (Restoran, Kafe, Benzinlik, Eczane, Market, Hastane, Otel, Otopark)
+                    // Calm horizontal category pills
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -276,21 +275,19 @@ fun OdaqMapsScreen(
                     ) {
                         PoiCategory.entries.forEach { cat ->
                             val selected = state.activeCategory == cat && state.showSearchPinsOnMap
-                            LiquidGlassPanel(
-                                isDark = isDark,
-                                shape = RoundedCornerShape(18.dp),
-                                elevation = 5.dp
+                            Surface(
+                                shape = RoundedCornerShape(20.dp),
+                                color = if (selected) OdaqColors.OdaqBlue else MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+                                shadowElevation = 2.dp,
+                                modifier = Modifier.clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    if (selected) viewModel.clearSearchPinsOnMap()
+                                    else viewModel.searchNearbyCategory(cat)
+                                }
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier
-                                        .background(if (selected) OdaqColors.OdaqBlue else Color.Transparent)
-                                        .clickable {
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            if (selected) viewModel.clearSearchPinsOnMap()
-                                            else viewModel.searchNearbyCategory(cat)
-                                        }
-                                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp)
                                 ) {
                                     Icon(
                                         imageVector = categoryIconFor(cat),
@@ -301,8 +298,8 @@ fun OdaqMapsScreen(
                                     Spacer(Modifier.width(6.dp))
                                     Text(
                                         text = if (state.language == AppLanguage.TURKISH) cat.trLabel else cat.enLabel,
-                                        fontSize = 12.5.sp,
-                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Medium,
                                         color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface
                                     )
                                 }
@@ -317,83 +314,68 @@ fun OdaqMapsScreen(
                             trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(3.dp)
+                                .height(2.5.dp)
                                 .clip(RoundedCornerShape(2.dp))
                         )
                     }
                 }
 
-                // 2. Top-Right Floating Map Controls (Layers Sheet + Compass)
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                // Single clean Top-Right Layers Button (no extra floating clutter)
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+                    shadowElevation = 4.dp,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .statusBarsPadding()
-                        .padding(top = 122.dp, end = 12.dp)
+                        .padding(top = 122.dp, end = 14.dp)
+                        .size(44.dp)
                 ) {
-                    LiquidGlassPanel(
-                        isDark = isDark,
-                        shape = CircleShape,
-                        elevation = 7.dp
-                    ) {
-                        IconButton(
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                viewModel.setShowLayersSheet(!state.showLayersSheet)
-                            },
-                            modifier = Modifier.size(44.dp)
-                        ) {
-                            Icon(
-                                Icons.Rounded.Layers,
-                                contentDescription = strings.mapTypeTitle,
-                                tint = if (state.showLayersSheet || state.mapLayer == MapLayerType.SATELLITE) accentBlue else MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(21.dp)
-                            )
+                    IconButton(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            viewModel.setShowLayersSheet(!state.showLayersSheet)
                         }
-                    }
-                    LiquidGlassPanel(
-                        isDark = isDark,
-                        shape = CircleShape,
-                        elevation = 7.dp
                     ) {
-                        IconButton(
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                viewModel.toggleMapOrientation()
-                            },
-                            modifier = Modifier.size(44.dp)
-                        ) {
-                            Icon(
-                                Icons.Rounded.Explore,
-                                contentDescription = "Compass",
-                                tint = if (state.mapOrientation == MapOrientationMode.HEADING_UP) accentBlue else MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(21.dp)
-                            )
-                        }
+                        Icon(
+                            Icons.Rounded.Layers,
+                            contentDescription = strings.mapTypeTitle,
+                            tint = if (state.showLayersSheet || state.mapLayer == MapLayerType.SATELLITE) accentBlue else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(21.dp)
+                        )
                     }
                 }
 
-                // 3. First-Launch Location Permission Rationale Banner (unobtrusive)
+                // Clear Location Permission OR Device GPS-Off Prompt Banner
+                val needsLocationPermission = !state.hasLocationPermission && state.showLocationRationale
+                val needsGpsSwitch = state.hasLocationPermission && !state.isGpsEnabled
                 AnimatedVisibility(
-                    visible = state.showLocationRationale && !state.hasLocationPermission && !state.showSearchPinsOnMap && !state.showLayersSheet,
+                    visible = (needsLocationPermission || needsGpsSwitch) && !state.showSearchPinsOnMap && !state.showLayersSheet,
                     enter = fadeIn() + slideInVertically { -it / 2 },
                     exit = fadeOut() + slideOutVertically { -it / 2 },
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .statusBarsPadding()
-                        .padding(top = 122.dp, start = 12.dp, end = 66.dp)
+                        .padding(top = 122.dp, start = 14.dp, end = 68.dp)
                         .fillMaxWidth()
                 ) {
-                    LocationRationaleCard(
-                        isDark = isDark,
-                        strings = strings,
-                        onDismiss = { viewModel.dismissLocationRationale() },
-                        onAllow = onRequestLocationPermission
-                    )
+                    if (needsLocationPermission) {
+                        LocationRationaleCard(
+                            isDark = isDark,
+                            strings = strings,
+                            onDismiss = { viewModel.dismissLocationRationale() },
+                            onAllow = onRequestLocationPermission
+                        )
+                    } else {
+                        GpsOffCard(
+                            isDark = isDark,
+                            strings = strings,
+                            onTurnOn = onOpenLocationSettings
+                        )
+                    }
                 }
 
-                // 4. Bottom-Right Ergonomic Google Maps Action Stack (GPS Recenter + Cobalt Directions FAB)
+                // Clean Bottom-Right Action Stack: GPS + Cobalt Directions
                 if (!state.showSearchPinsOnMap && !state.showLayersSheet) {
                     Column(
                         horizontalAlignment = Alignment.End,
@@ -401,44 +383,46 @@ fun OdaqMapsScreen(
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
                             .navigationBarsPadding()
-                            .padding(end = 14.dp, bottom = 84.dp)
+                            .padding(end = 14.dp, bottom = 78.dp)
                     ) {
-                        LiquidGlassPanel(
-                            isDark = isDark,
+                        Surface(
                             shape = CircleShape,
-                            elevation = 8.dp
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f),
+                            shadowElevation = 4.dp,
+                            modifier = Modifier.size(48.dp)
                         ) {
                             IconButton(
                                 onClick = {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    if (!state.hasLocationPermission) onRequestLocationPermission()
-                                    else viewModel.recenterOnUser()
-                                },
-                                modifier = Modifier.size(48.dp)
+                                    when {
+                                        !state.hasLocationPermission -> onRequestLocationPermission()
+                                        !state.isGpsEnabled -> onOpenLocationSettings()
+                                        else -> viewModel.recenterOnUser()
+                                    }
+                                }
                             ) {
                                 Icon(
-                                    Icons.Rounded.MyLocation,
+                                    imageVector = if (state.hasLocationPermission && !state.isGpsEnabled) Icons.Rounded.LocationOff else Icons.Rounded.MyLocation,
                                     contentDescription = "GPS",
-                                    tint = accentBlue,
+                                    tint = if (!state.hasLocationPermission || !state.isGpsEnabled) OdaqColors.TrafficOrange else accentBlue,
                                     modifier = Modifier.size(22.dp)
                                 )
                             }
                         }
 
-                        // Signature Google Maps-style Cobalt Directions FAB
                         Box(
                             modifier = Modifier
-                                .size(56.dp)
-                                .clip(RoundedCornerShape(18.dp))
+                                .size(54.dp)
+                                .shadow(6.dp, RoundedCornerShape(16.dp))
+                                .clip(RoundedCornerShape(16.dp))
                                 .background(OdaqColors.OdaqBlue)
-                                .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(18.dp))
                                 .clickable {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     val sel = state.selectedPlace
                                     if (sel != null) {
                                         viewModel.calculateRouteTo(sel)
                                     } else {
-                                        viewModel.openSheet(MainSheetMode.SEARCH)
+                                        viewModel.openFreshSearch()
                                     }
                                 },
                             contentAlignment = Alignment.Center
@@ -447,56 +431,61 @@ fun OdaqMapsScreen(
                                 Icons.Rounded.Directions,
                                 contentDescription = strings.directions,
                                 tint = Color.White,
-                                modifier = Modifier.size(26.dp)
+                                modifier = Modifier.size(25.dp)
                             )
                         }
                     }
                 }
 
-                // 5. Bottom Surface: Map Layers Sheet OR Search Pin Results Sheet OR Slim Google Maps Nav Bar
+                // Bottom Surface: Docked Layers Sheet OR Search Pins Sheet OR Clean Flush 3-Tab Nav Bar
                 when {
                     state.showLayersSheet -> {
-                        LiquidGlassPanel(
-                            isDark = isDark,
-                            shape = RoundedCornerShape(28.dp),
-                            elevation = 14.dp,
+                        Surface(
+                            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            shadowElevation = 10.dp,
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
-                                .navigationBarsPadding()
-                                .padding(horizontal = 10.dp, vertical = 8.dp)
                                 .fillMaxWidth()
                         ) {
-                            MapLayersSheet(
-                                state = state,
-                                isDark = isDark,
-                                onLayerChange = { viewModel.setMapLayer(it) },
-                                onTrafficToggle = { viewModel.setTrafficOverlayEnabled(it) },
-                                onThemeChange = { viewModel.setThemeMode(it) },
-                                onClose = { viewModel.setShowLayersSheet(false) }
-                            )
+                            Column(modifier = Modifier.navigationBarsPadding()) {
+                                SheetDragHandle()
+                                MapLayersSheet(
+                                    state = state,
+                                    isDark = isDark,
+                                    onLayerChange = { viewModel.setMapLayer(it) },
+                                    onTrafficToggle = { viewModel.setTrafficOverlayEnabled(it) },
+                                    onThemeChange = { viewModel.setThemeMode(it) },
+                                    onClose = { viewModel.setShowLayersSheet(false) }
+                                )
+                            }
                         }
                     }
                     state.showSearchPinsOnMap && state.searchResults.isNotEmpty() -> {
-                        LiquidGlassPanel(
-                            isDark = isDark,
-                            shape = RoundedCornerShape(28.dp),
-                            elevation = 14.dp,
+                        Surface(
+                            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            shadowElevation = 10.dp,
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
-                                .navigationBarsPadding()
-                                .padding(horizontal = 10.dp, vertical = 8.dp)
                                 .fillMaxWidth()
                                 .heightIn(max = (config.screenHeightDp * 0.42f).dp)
                         ) {
-                            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .navigationBarsPadding()
+                                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                            ) {
+                                SheetDragHandle()
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Text(
                                         text = "${state.searchResults.size} ${strings.resultsCountLabel} • ${state.searchQuery}",
-                                        fontSize = 13.5.sp,
-                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.SemiBold,
                                         color = MaterialTheme.colorScheme.onSurface,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
@@ -509,7 +498,7 @@ fun OdaqMapsScreen(
                                         Icon(Icons.Rounded.Close, contentDescription = "Close", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(18.dp))
                                     }
                                 }
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
                                 LazyColumn(modifier = Modifier.fillMaxWidth()) {
                                     items(state.searchResults, key = { it.id }) { place ->
                                         PlaceRowItem(
@@ -520,73 +509,69 @@ fun OdaqMapsScreen(
                                         ) {
                                             viewModel.selectPlace(place)
                                         }
-                                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+                                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
                                     }
                                 }
                             }
                         }
                     }
                     else -> {
-                        // Slim Google Maps-style Bottom Navigation Bar
-                        LiquidGlassPanel(
-                            isDark = isDark,
-                            shape = RoundedCornerShape(24.dp),
-                            elevation = 12.dp,
+                        // Calm, flush Google Maps-style 3-tab Bottom Navigation Bar
+                        Surface(
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
+                            shadowElevation = 8.dp,
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
-                                .navigationBarsPadding()
-                                .padding(horizontal = 12.dp, vertical = 8.dp)
                                 .fillMaxWidth()
                         ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 6.dp, vertical = 6.dp),
-                                horizontalArrangement = Arrangement.SpaceEvenly,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                BottomNavTab(
-                                    icon = Icons.Rounded.Explore,
-                                    label = strings.exploreTab,
-                                    selected = true,
-                                    accentBlue = accentBlue,
-                                    modifier = Modifier.weight(1f),
-                                    onClick = { viewModel.recenterOnUser() }
-                                )
-                                BottomNavTab(
-                                    icon = Icons.Rounded.Bookmark,
-                                    label = strings.savedTab,
-                                    selected = false,
-                                    accentBlue = accentBlue,
-                                    modifier = Modifier.weight(1f),
-                                    onClick = { viewModel.openSheet(MainSheetMode.SAVED_HUB) }
-                                )
-                                BottomNavTab(
-                                    icon = Icons.Rounded.CloudDownload,
-                                    label = strings.offlineTab,
-                                    selected = false,
-                                    accentBlue = accentBlue,
-                                    modifier = Modifier.weight(1f),
-                                    onClick = { viewModel.openSheet(MainSheetMode.OFFLINE_MAPS) }
-                                )
-                                BottomNavTab(
-                                    icon = Icons.Rounded.Settings,
-                                    label = strings.settings,
-                                    selected = false,
-                                    accentBlue = accentBlue,
-                                    modifier = Modifier.weight(1f),
-                                    onClick = { viewModel.openSheet(MainSheetMode.SETTINGS) }
-                                )
+                            Column(modifier = Modifier.navigationBarsPadding()) {
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.18f))
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                                    horizontalArrangement = Arrangement.SpaceEvenly,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    BottomNavTab(
+                                        icon = Icons.Rounded.Explore,
+                                        label = strings.exploreTab,
+                                        selected = true,
+                                        accentBlue = accentBlue,
+                                        modifier = Modifier.weight(1f),
+                                        onClick = {
+                                            when {
+                                                !state.hasLocationPermission -> onRequestLocationPermission()
+                                                !state.isGpsEnabled -> onOpenLocationSettings()
+                                                else -> viewModel.recenterOnUser()
+                                            }
+                                        }
+                                    )
+                                    BottomNavTab(
+                                        icon = Icons.Rounded.Bookmark,
+                                        label = strings.savedTab,
+                                        selected = false,
+                                        accentBlue = accentBlue,
+                                        modifier = Modifier.weight(1f),
+                                        onClick = { viewModel.openSheet(MainSheetMode.SAVED_HUB) }
+                                    )
+                                    BottomNavTab(
+                                        icon = Icons.Rounded.Settings,
+                                        label = strings.settings,
+                                        selected = false,
+                                        accentBlue = accentBlue,
+                                        modifier = Modifier.weight(1f),
+                                        onClick = { viewModel.openSheet(MainSheetMode.SETTINGS) }
+                                    )
+                                }
                             }
                         }
                     }
                 }
             } else {
-                // === WIDE-SCREEN (TABLET / DEX) & PHONE SUB-SCREENS (SEARCH, PLACE_DETAIL, ROUTE, OFFLINE, SAVED, SETTINGS) ===
-                val isPhoneTopSearch = !isWideScreen && state.sheetMode == MainSheetMode.SEARCH
-                val showFloatingControls = isWideScreen ||
-                    state.sheetMode == MainSheetMode.PLACE_DETAIL ||
-                    state.sheetMode == MainSheetMode.ROUTE_PREVIEW
+                // === WIDE-SCREEN (TABLET / DEX) & PHONE SUB-SCREENS ===
+                val isPhoneFullSearch = !isWideScreen && state.sheetMode == MainSheetMode.SEARCH
+                val showFloatingControls = isWideScreen
 
                 if (showFloatingControls) {
                     Column(
@@ -597,21 +582,30 @@ fun OdaqMapsScreen(
                             .statusBarsPadding()
                             .padding(top = 12.dp, end = 12.dp)
                     ) {
-                        LiquidGlassPanel(isDark = isDark, shape = CircleShape, elevation = 8.dp) {
-                            IconButton(
-                                onClick = { viewModel.setShowLayersSheet(!state.showLayersSheet) },
-                                modifier = Modifier.size(44.dp)
-                            ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+                            shadowElevation = 4.dp,
+                            modifier = Modifier.size(44.dp)
+                        ) {
+                            IconButton(onClick = { viewModel.setShowLayersSheet(!state.showLayersSheet) }) {
                                 Icon(Icons.Rounded.Layers, contentDescription = strings.mapTypeTitle, tint = if (state.showLayersSheet) accentBlue else MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(20.dp))
                             }
                         }
-                        LiquidGlassPanel(isDark = isDark, shape = CircleShape, elevation = 8.dp) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+                            shadowElevation = 4.dp,
+                            modifier = Modifier.size(44.dp)
+                        ) {
                             IconButton(
                                 onClick = {
-                                    if (!state.hasLocationPermission) onRequestLocationPermission()
-                                    else viewModel.recenterOnUser()
-                                },
-                                modifier = Modifier.size(44.dp)
+                                    when {
+                                        !state.hasLocationPermission -> onRequestLocationPermission()
+                                        !state.isGpsEnabled -> onOpenLocationSettings()
+                                        else -> viewModel.recenterOnUser()
+                                    }
+                                }
                             ) {
                                 Icon(Icons.Rounded.MyLocation, contentDescription = "GPS", tint = accentBlue, modifier = Modifier.size(20.dp))
                             }
@@ -619,12 +613,11 @@ fun OdaqMapsScreen(
                     }
                 }
 
-                // Wide-screen layers sheet popup
                 if (isWideScreen && state.showLayersSheet) {
-                    LiquidGlassPanel(
-                        isDark = isDark,
-                        shape = RoundedCornerShape(24.dp),
-                        elevation = 14.dp,
+                    Surface(
+                        shape = RoundedCornerShape(22.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        shadowElevation = 10.dp,
                         modifier = Modifier
                             .align(Alignment.TopEnd)
                             .statusBarsPadding()
@@ -642,39 +635,7 @@ fun OdaqMapsScreen(
                     }
                 }
 
-                val panelModifier = when {
-                    isWideScreen -> Modifier
-                        .align(Alignment.TopStart)
-                        .statusBarsPadding()
-                        .navigationBarsPadding()
-                        .imePadding()
-                        .padding(16.dp)
-                        .width(404.dp)
-                        .heightIn(max = (config.screenHeightDp - 40).dp)
-                    isPhoneTopSearch -> Modifier
-                        .align(Alignment.TopCenter)
-                        .statusBarsPadding()
-                        .navigationBarsPadding()
-                        .imePadding()
-                        .padding(horizontal = 8.dp, vertical = 6.dp)
-                        .fillMaxWidth()
-                        .heightIn(max = (config.screenHeightDp * 0.90f).dp)
-                    else -> Modifier
-                        .align(Alignment.BottomCenter)
-                        .statusBarsPadding()
-                        .navigationBarsPadding()
-                        .imePadding()
-                        .padding(horizontal = 10.dp, vertical = 8.dp)
-                        .fillMaxWidth()
-                        .heightIn(max = (config.screenHeightDp * 0.80f).dp)
-                }
-
-                LiquidGlassPanel(
-                    isDark = isDark,
-                    shape = RoundedCornerShape(28.dp),
-                    elevation = 12.dp,
-                    modifier = panelModifier
-                ) {
+                val sheetContent: @Composable () -> Unit = {
                     when (state.sheetMode) {
                         MainSheetMode.EXPLORE, MainSheetMode.SEARCH -> {
                             ExploreAndSearchPanel(
@@ -685,7 +646,7 @@ fun OdaqMapsScreen(
                                 isWideScreen = isWideScreen,
                                 sheetDetent = HomeSheetDetent.EXPANDED,
                                 onCycleDetent = {},
-                                onSearchFocus = { viewModel.openSheet(MainSheetMode.SEARCH) },
+                                onSearchFocus = { viewModel.openFreshSearch() },
                                 onQueryChange = { viewModel.updateSearchQuery(it) },
                                 onSubmitSearch = { viewModel.submitSearch() },
                                 onShowResultsOnMap = { viewModel.showSearchResultsOnMap() },
@@ -699,13 +660,7 @@ fun OdaqMapsScreen(
                                 onOpenOffline = { viewModel.openSheet(MainSheetMode.OFFLINE_MAPS) },
                                 onOpenSavedHub = { viewModel.openSheet(MainSheetMode.SAVED_HUB) },
                                 onOpenSettings = { viewModel.openSheet(MainSheetMode.SETTINGS) },
-                                onCloseSearch = {
-                                    if (state.isPickingOrigin) {
-                                        viewModel.openSheet(MainSheetMode.ROUTE_PREVIEW)
-                                    } else {
-                                        viewModel.openSheet(MainSheetMode.EXPLORE)
-                                    }
-                                }
+                                onCloseSearch = { viewModel.closeSearchToExplore() }
                             )
                         }
                         MainSheetMode.PLACE_DETAIL -> {
@@ -729,7 +684,7 @@ fun OdaqMapsScreen(
                                     onSaveCustomName = { customName -> viewModel.saveCustomNamedPlace(place, customName) },
                                     onSetHome = { viewModel.saveHomeOrWork(place, "HOME") },
                                     onSetWork = { viewModel.saveHomeOrWork(place, "WORK") },
-                                    onClose = { viewModel.openSheet(MainSheetMode.EXPLORE) }
+                                    onClose = { viewModel.closePlaceDetail() }
                                 )
                             }
                         }
@@ -740,7 +695,7 @@ fun OdaqMapsScreen(
                                 onEditOrigin = { viewModel.openOriginPicker() },
                                 onClearOrigin = { viewModel.clearCustomOrigin() },
                                 onSwapOriginDest = { viewModel.swapRouteOriginAndDestination() },
-                                onEditDestination = { viewModel.openSheet(MainSheetMode.SEARCH) },
+                                onEditDestination = { viewModel.openFreshSearch() },
                                 onSelectMode = { m -> viewModel.updateRouteOptions { it.copy(mode = m) } },
                                 onToggleTolls = { v -> viewModel.updateRouteOptions { it.copy(avoidTolls = v) } },
                                 onToggleHighways = { v -> viewModel.updateRouteOptions { it.copy(avoidHighways = v) } },
@@ -754,7 +709,7 @@ fun OdaqMapsScreen(
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                     viewModel.startActiveNavigation()
                                 },
-                                onBack = { viewModel.openSheet(MainSheetMode.EXPLORE) }
+                                onBack = { viewModel.handleBackNavigation() }
                             )
                         }
                         MainSheetMode.OFFLINE_MAPS -> {
@@ -764,7 +719,7 @@ fun OdaqMapsScreen(
                                 language = state.language,
                                 onDownload = { spec, ratio -> viewModel.downloadOfflineRegion(spec, ratio) },
                                 onDelete = { viewModel.deleteOfflineRegion(it) },
-                                onBack = { viewModel.openSheet(MainSheetMode.EXPLORE) }
+                                onBack = { viewModel.handleBackNavigation() }
                             )
                         }
                         MainSheetMode.SAVED_HUB -> {
@@ -788,7 +743,7 @@ fun OdaqMapsScreen(
                                 },
                                 onDeleteFavoriteRoute = { viewModel.deleteFavoriteRoute(it) },
                                 onSaveParkedCar = { viewModel.saveParkedCarAtCurrentLocation() },
-                                onBack = { viewModel.openSheet(MainSheetMode.EXPLORE) }
+                                onBack = { viewModel.handleBackNavigation() }
                             )
                         }
                         MainSheetMode.SETTINGS -> {
@@ -808,21 +763,74 @@ fun OdaqMapsScreen(
                                 onCheckUpdates = { viewModel.checkForUpdates() },
                                 onInstallUpdate = { viewModel.installAvailableUpdate() },
                                 onClearData = { viewModel.clearAllLocalData() },
-                                onBack = {
-                                    if (state.activeNav != null) {
-                                        viewModel.openSheet(MainSheetMode.ACTIVE_NAV)
-                                    } else {
-                                        viewModel.openSheet(MainSheetMode.EXPLORE)
-                                    }
-                                }
+                                onBack = { viewModel.handleBackNavigation() }
                             )
                         }
                         MainSheetMode.ACTIVE_NAV -> Unit
                     }
                 }
+
+                when {
+                    isPhoneFullSearch -> {
+                        // Clean full-screen calm search surface (exactly like Google Maps, zero distracting map bleed)
+                        Surface(
+                            color = MaterialTheme.colorScheme.background,
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .statusBarsPadding()
+                                    .navigationBarsPadding()
+                                    .imePadding()
+                            ) {
+                                sheetContent()
+                            }
+                        }
+                    }
+                    isWideScreen -> {
+                        Surface(
+                            shape = RoundedCornerShape(24.dp),
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+                            shadowElevation = 10.dp,
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .statusBarsPadding()
+                                .navigationBarsPadding()
+                                .imePadding()
+                                .padding(16.dp)
+                                .width(404.dp)
+                                .heightIn(max = (config.screenHeightDp - 40).dp)
+                        ) {
+                            sheetContent()
+                        }
+                    }
+                    else -> {
+                        // Clean docked bottom sheet (Google Maps style, flush bottom, soft rounded top)
+                        Surface(
+                            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            shadowElevation = 12.dp,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .heightIn(max = (config.screenHeightDp * 0.86f).dp)
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .navigationBarsPadding()
+                                    .imePadding()
+                            ) {
+                                SheetDragHandle()
+                                sheetContent()
+                            }
+                        }
+                    }
+                }
             }
 
-            // Transient Liquid Glass Banner Toast
+            // Transient Calm Toast Banner
             AnimatedVisibility(
                 visible = state.bannerMessage != null,
                 enter = fadeIn(),
@@ -833,7 +841,11 @@ fun OdaqMapsScreen(
                     .padding(top = 72.dp, start = 20.dp, end = 20.dp)
             ) {
                 state.bannerMessage?.let { msg ->
-                    LiquidGlassPanel(isDark = true, shape = RoundedCornerShape(16.dp), elevation = 8.dp) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = OdaqColors.GraphiteDark,
+                        shadowElevation = 6.dp
+                    ) {
                         Text(
                             text = msg,
                             color = OdaqColors.OffWhite,
@@ -849,6 +861,24 @@ fun OdaqMapsScreen(
 }
 
 @Composable
+private fun SheetDragHandle() {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp, bottom = 2.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .width(36.dp)
+                .height(4.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.28f))
+        )
+    }
+}
+
+@Composable
 private fun BottomNavTab(
     icon: ImageVector,
     label: String,
@@ -860,7 +890,7 @@ private fun BottomNavTab(
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(14.dp))
             .clickable { onClick() }
             .padding(vertical = 6.dp, horizontal = 4.dp)
     ) {
@@ -868,13 +898,13 @@ private fun BottomNavTab(
             imageVector = icon,
             contentDescription = label,
             tint = if (selected) accentBlue else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(21.dp)
+            modifier = Modifier.size(22.dp)
         )
         Spacer(Modifier.height(2.dp))
         Text(
             text = label,
-            fontSize = 11.sp,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            fontSize = 11.5.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             color = if (selected) accentBlue else MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -889,10 +919,10 @@ private fun LocationRationaleCard(
     onDismiss: () -> Unit,
     onAllow: () -> Unit
 ) {
-    LiquidGlassPanel(
-        isDark = isDark,
-        shape = RoundedCornerShape(22.dp),
-        elevation = 10.dp
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
+        shadowElevation = 6.dp
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -900,7 +930,7 @@ private fun LocationRationaleCard(
                     modifier = Modifier
                         .size(34.dp)
                         .clip(CircleShape)
-                        .background(OdaqColors.OdaqBlue.copy(alpha = 0.16f)),
+                        .background(OdaqColors.OdaqBlue.copy(alpha = 0.14f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -921,8 +951,8 @@ private fun LocationRationaleCard(
             Spacer(Modifier.height(6.dp))
             Text(
                 text = strings.locationPermissionBody,
-                fontSize = 12.sp,
-                lineHeight = 16.sp,
+                fontSize = 12.5.sp,
+                lineHeight = 17.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(Modifier.height(10.dp))
@@ -932,7 +962,7 @@ private fun LocationRationaleCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 TextButton(onClick = onDismiss) {
-                    Text(strings.notNow, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(strings.notNow, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Spacer(Modifier.width(6.dp))
                 Button(
@@ -940,8 +970,67 @@ private fun LocationRationaleCard(
                     colors = ButtonDefaults.buttonColors(containerColor = OdaqColors.OdaqBlue, contentColor = Color.White),
                     shape = RoundedCornerShape(12.dp)
                 ) {
-                    Text(strings.allowLocation, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text(strings.allowLocation, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GpsOffCard(
+    isDark: Boolean,
+    strings: com.odaq.maps.util.UiStrings,
+    onTurnOn: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
+        shadowElevation = 6.dp
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(OdaqColors.TrafficOrange.copy(alpha = 0.16f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Rounded.LocationOff,
+                    contentDescription = null,
+                    tint = OdaqColors.TrafficOrange,
+                    modifier = Modifier.size(19.dp)
+                )
+            }
+            Spacer(Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = strings.gpsDisabledTitle,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.5.sp,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = strings.gpsDisabledBody,
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            Button(
+                onClick = onTurnOn,
+                colors = ButtonDefaults.buttonColors(containerColor = OdaqColors.OdaqBlue, contentColor = Color.White),
+                shape = RoundedCornerShape(12.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+            ) {
+                Text(strings.turnOnLocation, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }

@@ -414,18 +414,16 @@ fun ExploreAndSearchPanel(
                         }
                     }
                 },
-                singleLine = false,
-                minLines = 1,
-                maxLines = 3,
-                shape = RoundedCornerShape(22.dp),
+                singleLine = true,
+                shape = RoundedCornerShape(26.dp),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedTextColor = MaterialTheme.colorScheme.onSurface,
                     unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
                     cursorColor = accentBlue,
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f),
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
-                    focusedBorderColor = accentBlue,
-                    unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.65f),
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.62f),
+                    focusedBorderColor = accentBlue.copy(alpha = 0.75f),
+                    unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f),
                     focusedPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     unfocusedPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     focusedLeadingIconColor = MaterialTheme.colorScheme.onSurface,
@@ -1127,8 +1125,15 @@ fun RoutePreviewPanel(
 
         Spacer(Modifier.height(10.dp))
 
-        // Transport Mode Selector (Drive / Walk / Bike)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        // Transport Mode Selector (Drive / Walk / Bike) + Collapsible Options Pill
+        var showRouteOptions by remember {
+            mutableStateOf(state.routeOptions.avoidTolls || state.routeOptions.avoidHighways || state.routeOptions.avoidFerries)
+        }
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth()
+        ) {
             ModeChip(Icons.Rounded.DirectionsCar, strings.drive, state.routeOptions.mode == TransportMode.DRIVE, Modifier.weight(1f)) {
                 onSelectMode(TransportMode.DRIVE)
             }
@@ -1138,20 +1143,21 @@ fun RoutePreviewPanel(
             ModeChip(Icons.AutoMirrored.Rounded.DirectionsBike, strings.bike, state.routeOptions.mode == TransportMode.BIKE, Modifier.weight(1f)) {
                 onSelectMode(TransportMode.BIKE)
             }
+            ToggleChip(strings.routeOptionsLabel, showRouteOptions) { showRouteOptions = !showRouteOptions }
         }
 
-        Spacer(Modifier.height(10.dp))
-
-        // Route Avoidance Chips
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            ToggleChip(strings.avoidTolls, state.routeOptions.avoidTolls) { onToggleTolls(!state.routeOptions.avoidTolls) }
-            ToggleChip(strings.avoidHighways, state.routeOptions.avoidHighways) { onToggleHighways(!state.routeOptions.avoidHighways) }
-            ToggleChip(strings.avoidFerries, state.routeOptions.avoidFerries) { onToggleFerries(!state.routeOptions.avoidFerries) }
+        if (showRouteOptions) {
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ToggleChip(strings.avoidTolls, state.routeOptions.avoidTolls) { onToggleTolls(!state.routeOptions.avoidTolls) }
+                ToggleChip(strings.avoidHighways, state.routeOptions.avoidHighways) { onToggleHighways(!state.routeOptions.avoidHighways) }
+                ToggleChip(strings.avoidFerries, state.routeOptions.avoidFerries) { onToggleFerries(!state.routeOptions.avoidFerries) }
+            }
         }
 
         Spacer(Modifier.height(12.dp))
@@ -1196,13 +1202,13 @@ private fun RouteOptionCard(
     onClick: () -> Unit
 ) {
     val strings = OdaqStrings.of(language)
-    val borderColor = if (selected) OdaqColors.OdaqBlue else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+    val borderColor = if (selected) OdaqColors.OdaqBlue else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .background(if (selected) OdaqColors.OdaqBlue.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
-            .border(1.5.dp, borderColor, RoundedCornerShape(16.dp))
+            .background(if (selected) OdaqColors.OdaqBlue.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+            .border(1.25.dp, borderColor, RoundedCornerShape(16.dp))
             .clickable { onClick() }
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -1222,7 +1228,7 @@ private fun RouteOptionCard(
                 Spacer(Modifier.width(10.dp))
                 Text(
                     GeoMath.formatDistance(route.distanceMeters, language, distanceUnit),
-                    fontSize = 13.sp,
+                    fontSize = 13.5.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 if (route.trafficDelaySeconds >= 60) {
@@ -1248,14 +1254,16 @@ private fun RouteOptionCard(
                     )
                 }
             }
-            Spacer(Modifier.height(2.dp))
-            Text(
-                "${route.summary} • ${route.source}",
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            if (route.summary.isNotBlank()) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    route.summary,
+                    fontSize = 12.5.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
         Column(horizontalAlignment = Alignment.End) {
             Text(

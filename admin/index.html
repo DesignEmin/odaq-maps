@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow, noarchive" />
+  <title>ODAQ ADMIN — Güvenli Yönetim Paneli</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="icon" type="image/svg+xml" href="../favicon.svg" />
+  <link rel="stylesheet" href="admin.css" />
+</head>
+<body>
+  <!-- LOGIN GATE (Shown until server-side 2FA session verified) -->
+  <main id="login-view" class="login-shell">
+    <section class="glass-card login-card">
+      <div class="brand-row">
+        <svg class="brand-mark" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <rect width="36" height="36" rx="10" fill="#14181F" stroke="rgba(255,255,255,0.16)" />
+          <circle cx="18" cy="19" r="9.5" stroke="#F4F6F9" stroke-width="2.4" />
+          <circle cx="18" cy="19" r="4.1" fill="#1B6EF3" />
+          <path d="M18 4.8L20.5 8.8H15.5L18 4.8Z" fill="#1B6EF3" />
+        </svg>
+        <div>
+          <h1>ODAQ ADMIN</h1>
+          <p class="muted">Yalnızca Sistem Sahibi • Sunucu Doğrulamalı 2FA Girişi</p>
+        </div>
+      </div>
+
+      <form id="login-form" class="form-stack">
+        <label class="field">
+          <span>ODAQ Proxy Sunucu Adresi (HTTPS)</span>
+          <input id="input-server-url" type="url" placeholder="https://odaq-maps-api.hesabiniz.workers.dev" required />
+        </label>
+        <label class="field">
+          <span>Yönetici Kullanıcı Adı</span>
+          <input id="input-username" type="text" autocomplete="username" placeholder="odaq_owner" required />
+        </label>
+        <label class="field">
+          <span>Yönetici Şifresi</span>
+          <input id="input-password" type="password" autocomplete="current-password" placeholder="••••••••••••" required />
+        </label>
+        <label class="field">
+          <span>2FA Doğrulama Kodu (6 Haneli TOTP)</span>
+          <input id="input-totp" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="123456" required />
+        </label>
+
+        <div id="login-error" class="alert-inline hidden"></div>
+
+        <button id="btn-login" type="submit" class="btn btn-primary btn-full">Güvenli Giriş Yap</button>
+      </form>
+
+      <p class="security-footnote">
+        Tüm API anahtarları sunucuda AES-256-GCM ile şifrelenir. Yetkisiz giriş denemeleri kaydedilir ve 5 hatalı denemede geçici kilitleme uygulanır.
+      </p>
+    </section>
+  </main>
+
+  <!-- AUTHENTICATED ADMIN DASHBOARD -->
+  <div id="dashboard-view" class="admin-shell hidden">
+    <header class="admin-header">
+      <div class="header-left">
+        <svg class="brand-mark" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <rect width="36" height="36" rx="10" fill="#14181F" stroke="rgba(255,255,255,0.16)" />
+          <circle cx="18" cy="19" r="9.5" stroke="#F4F6F9" stroke-width="2.4" />
+          <circle cx="18" cy="19" r="4.1" fill="#1B6EF3" />
+          <path d="M18 4.8L20.5 8.8H15.5L18 4.8Z" fill="#1B6EF3" />
+        </svg>
+        <div>
+          <span class="header-title">ODAQ ADMIN</span>
+          <span id="header-server" class="header-sub"></span>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <button id="btn-refresh" class="btn btn-glass btn-sm" type="button">Yenile</button>
+        <button id="btn-logout" class="btn btn-danger btn-sm" type="button">Çıkış</button>
+      </div>
+    </header>
+
+    <div id="toast-bar" class="toast hidden"></div>
+
+    <div class="admin-content">
+      <!-- KPI Summary Row -->
+      <section class="kpi-grid">
+        <article class="glass-card kpi-card">
+          <span class="kpi-label">TomTom Orbis Durumu</span>
+          <strong id="kpi-tomtom-status" class="kpi-val">—</strong>
+          <span id="kpi-tomtom-mask" class="kpi-meta">Anahtar maskeli</span>
+        </article>
+        <article class="glass-card kpi-card">
+          <span class="kpi-label">Günlük API / Kalan Kota</span>
+          <strong id="kpi-daily-quota" class="kpi-val">0 / 2.000</strong>
+          <div class="progress-track"><div id="bar-daily-nontile" class="progress-fill"></div></div>
+          <span id="kpi-daily-reset" class="kpi-meta">Sıfırlanma: 00:00 UTC</span>
+        </article>
+        <article class="glass-card kpi-card">
+          <span class="kpi-label">Aylık API / Kalan Kota</span>
+          <strong id="kpi-monthly-quota" class="kpi-val">0 / 20.000</strong>
+          <div class="progress-track"><div id="bar-monthly-nontile" class="progress-fill"></div></div>
+          <span id="kpi-monthly-reset" class="kpi-meta">Aylık sıfırlanma</span>
+        </article>
+        <article class="glass-card kpi-card">
+          <span class="kpi-label">Cihaz &amp; İndirme İstatistikleri</span>
+          <strong id="kpi-devices" class="kpi-val">0 aktif</strong>
+          <span id="kpi-downloads" class="kpi-meta">0 APK indirme</span>
+        </article>
+      </section>
+
+      <!-- Main Two-Column Grid -->
+      <div class="panel-grid">
+        <!-- 1. TomTom Orbis API Key Vault & Live Connection Test -->
+        <section class="glass-card">
+          <div class="card-head">
+            <h2>TomTom Orbis API Anahtarı &amp; Bağlantı Testi</h2>
+            <span id="badge-key-state" class="status-badge">Bekleniyor</span>
+          </div>
+          <p class="muted small">
+            Anahtarı değiştirdiğinizde kullanıcıların uygulamayı güncellemesine gerek kalmaz; tüm cihazlar anında yeni anahtarla çalışır. Anahtar sunucuda AES-256-GCM ile şifrelenir ve asla açık metin döndürülmez.
+          </p>
+
+          <div class="masked-key-box">
+            <span>Aktif Anahtar (Maskeli):</span>
+            <code id="masked-key-display">Yapılandırılmadı</code>
+          </div>
+
+          <div class="inline-form">
+            <input id="input-new-tomtom-key" type="password" placeholder="Yeni TomTom Orbis API anahtarınızı yapıştırın" />
+            <button id="btn-save-key" class="btn btn-primary" type="button">Kaydet / Değiştir</button>
+          </div>
+
+          <div class="btn-row">
+            <button id="btn-test-services" class="btn btn-glass" type="button">Canlı Bağlantı Testi (Ankara)</button>
+            <button id="btn-remove-key" class="btn btn-danger-outline" type="button">Anahtarı Kaldır</button>
+          </div>
+
+          <div id="service-health-box" class="health-list"></div>
+        </section>
+
+        <!-- 2. Feature Flags & Maintenance Mode -->
+        <section class="glass-card">
+          <div class="card-head">
+            <h2>Özellik Yönetimi &amp; Bakım Modu</h2>
+            <span class="muted small">Anlık Uzaktan Kontrol</span>
+          </div>
+
+          <div class="toggle-list">
+            <label class="toggle-row">
+              <span>Canlı Trafik &amp; Olaylar (TomTom Orbis)</span>
+              <input id="flag-traffic" type="checkbox" />
+            </label>
+            <label class="toggle-row">
+              <span>Trafiğe Göre Akıllı Rota (TomTom Orbis)</span>
+              <input id="flag-routing" type="checkbox" />
+            </label>
+            <label class="toggle-row">
+              <span>Gelişmiş İşletme/Adres Arama (TomTom Orbis)</span>
+              <input id="flag-search" type="checkbox" />
+            </label>
+            <label class="toggle-row">
+              <span>Uydu Görünümü (EOxCloudless)</span>
+              <input id="flag-satellite" type="checkbox" />
+            </label>
+            <label class="toggle-row">
+              <span>Çevrim Dışı Harita İndirmeleri</span>
+              <input id="flag-offline" type="checkbox" />
+            </label>
+            <label class="toggle-row danger-row">
+              <span><strong>Bakım Modu</strong> (Proxy çağrılarını duraklatır)</span>
+              <input id="flag-maintenance" type="checkbox" />
+            </label>
+          </div>
+
+          <label class="field" style="margin-top: 12px;">
+            <span>Bakım Mesajı (Türkçe)</span>
+            <input id="input-maint-tr" type="text" />
+          </label>
+          <label class="field" style="margin-top: 8px;">
+            <span>Bakım Mesajı (İngilizce)</span>
+            <input id="input-maint-en" type="text" />
+          </label>
+
+          <button id="btn-save-features" class="btn btn-primary" style="margin-top: 14px;" type="button">Özellik Ayarlarını Uygula</button>
+        </section>
+
+        <!-- 3. Quota Limits & Usage Breakdown -->
+        <section class="glass-card">
+          <div class="card-head">
+            <h2>Ücretsiz Kota Limitleri &amp; Kullanım Dağılımı</h2>
+            <span class="muted small">Ücretli Geçiş Kapalı</span>
+          </div>
+          <p class="muted small">
+            Kota %50, %75 ve %90'a ulaştığında otomatik uyarı oluşur. %100'de TomTom istekleri durur ve uygulamalar ücretsiz açık kaynak moda geçer.
+          </p>
+
+          <div class="mini-stats">
+            <div><span>Karo (Günlük / Aylık):</span> <strong id="stat-tiles">0 / 0</strong></div>
+            <div><span>Önbellek İsabeti (Tasarruf):</span> <strong id="stat-cache">0</strong></div>
+            <div><span>Telefon / Tablet:</span> <strong id="stat-dev-types">0 / 0</strong></div>
+            <div><span>Servis Dağılımı:</span> <strong id="stat-by-service">—</strong></div>
+          </div>
+
+          <div class="two-fields">
+            <label class="field">
+              <span>Günlük İstek Sınırı</span>
+              <input id="lim-daily-nontile" type="number" min="50" max="25000" />
+            </label>
+            <label class="field">
+              <span>Aylık İstek Sınırı</span>
+              <input id="lim-monthly-nontile" type="number" min="500" max="500000" />
+            </label>
+            <label class="field">
+              <span>Günlük Karo Sınırı</span>
+              <input id="lim-daily-tile" type="number" min="500" max="200000" />
+            </label>
+            <label class="field">
+              <span>Kullanıcı / Dakika Sınırı</span>
+              <input id="lim-rate" type="number" min="5" max="300" />
+            </label>
+          </div>
+          <button id="btn-save-limits" class="btn btn-primary" style="margin-top: 14px;" type="button">Limitleri Güncelle</button>
+        </section>
+
+        <!-- 4. Version & Release Management -->
+        <section class="glass-card">
+          <div class="card-head">
+            <h2>Sürüm &amp; Güncelleme Yönetimi</h2>
+            <span class="muted small">SHA-256 Doğrulamalı</span>
+          </div>
+
+          <div class="two-fields">
+            <label class="field">
+              <span>Version Code</span>
+              <input id="rel-code" type="number" />
+            </label>
+            <label class="field">
+              <span>Version Name</span>
+              <input id="rel-name" type="text" />
+            </label>
+          </div>
+          <label class="field" style="margin-top: 10px;">
+            <span>İmzalı APK HTTPS URL</span>
+            <input id="rel-url" type="url" />
+          </label>
+          <label class="field" style="margin-top: 10px;">
+            <span>APK SHA-256 Özeti</span>
+            <input id="rel-sha" type="text" />
+          </label>
+          <label class="field" style="margin-top: 10px;">
+            <span>Sürüm Notları (TR)</span>
+            <input id="rel-notes-tr" type="text" />
+          </label>
+          <button id="btn-save-release" class="btn btn-primary" style="margin-top: 14px;" type="button">Sürüm Bilgisini Yayınla</button>
+        </section>
+
+        <!-- 5. Security Alerts & Quota Notifications -->
+        <section class="glass-card">
+          <div class="card-head">
+            <h2>Güvenlik &amp; Kota Uyarıları</h2>
+            <button id="btn-clear-logs" class="btn btn-glass btn-sm" type="button">Kayıtları Temizle</button>
+          </div>
+          <div id="alerts-list" class="log-list"></div>
+        </section>
+
+        <!-- 6. Error Logs & Admin Security (2FA / Password) -->
+        <section class="glass-card">
+          <div class="card-head">
+            <h2>Hata Kayıtları &amp; Yönetici Güvenliği</h2>
+            <span class="status-badge ok">2FA Aktif</span>
+          </div>
+          <div id="errors-list" class="log-list" style="max-height: 190px; margin-bottom: 16px;"></div>
+
+          <details class="security-accordion">
+            <summary>Yönetici Şifresini Değiştir / 2FA Bilgisi</summary>
+            <div class="form-stack" style="margin-top: 12px;">
+              <div class="masked-key-box">
+                <span>Authenticator URI:</span>
+                <code id="totp-uri" style="font-size: 10.5px;">—</code>
+              </div>
+              <input id="sec-cur-pass" type="password" placeholder="Mevcut şifre" />
+              <input id="sec-new-pass" type="password" placeholder="Yeni şifre (en az 12 karakter)" />
+              <input id="sec-totp" type="text" inputmode="numeric" maxlength="6" placeholder="Güncel 6 haneli 2FA kodu" />
+              <button id="btn-change-pass" class="btn btn-glass" type="button">Şifreyi Güncelle</button>
+            </div>
+          </details>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <script src="admin.js"></script>
+</body>
+</html>

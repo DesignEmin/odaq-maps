@@ -109,6 +109,7 @@ object OfflineGraphPathfinder {
                 if (options.avoidHighways && edge.highwayType in HIGHWAY_TYPES) return false
                 true
             }
+            TransportMode.TRANSIT -> false // Public transit schedules require online GTFS
             TransportMode.WALK -> {
                 if (!edge.walkAllowed) return false
                 if (edge.highwayType in HIGHWAY_TYPES) return false
@@ -124,7 +125,7 @@ object OfflineGraphPathfinder {
 
     private fun edgeSpeedMps(edge: OfflineRoadEdge, mode: TransportMode): Double {
         return when (mode) {
-            TransportMode.DRIVE -> {
+            TransportMode.DRIVE, TransportMode.TRANSIT -> {
                 val baseKmh = (edge.postedSpeedLimitKmh ?: edge.routingSpeedKmh).coerceIn(10, 130)
                 baseKmh / 3.6
             }
@@ -140,13 +141,13 @@ object OfflineGraphPathfinder {
     }
 
     private fun maxAdmissibleSpeedMps(mode: TransportMode): Double = when (mode) {
-        TransportMode.DRIVE -> 36.2 // ~130 km/h
+        TransportMode.DRIVE, TransportMode.TRANSIT -> 36.2 // ~130 km/h
         TransportMode.BIKE -> 6.0   // ~21.6 km/h
         TransportMode.WALK -> 2.8   // ~10 km/h (accounts for ferry)
     }
 
     private fun connectorSpeedMps(mode: TransportMode): Double = when (mode) {
-        TransportMode.DRIVE -> 5.5  // ~20 km/h local access
+        TransportMode.DRIVE, TransportMode.TRANSIT -> 5.5  // ~20 km/h local access
         TransportMode.BIKE -> 3.5   // ~12.6 km/h
         TransportMode.WALK -> 1.33  // ~4.8 km/h
     }

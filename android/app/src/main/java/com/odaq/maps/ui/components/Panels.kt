@@ -45,6 +45,8 @@ import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Directions
+import androidx.compose.material.icons.rounded.DirectionsBoat
+import androidx.compose.material.icons.rounded.DirectionsBus
 import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EditLocationAlt
@@ -71,9 +73,12 @@ import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Subway
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Traffic
+import androidx.compose.material.icons.rounded.Train
+import androidx.compose.material.icons.rounded.Tram
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Work
 import androidx.compose.material3.AlertDialog
@@ -136,6 +141,7 @@ import com.odaq.maps.data.model.PoiCategory
 import com.odaq.maps.data.model.RoutePreviewLoadState
 import com.odaq.maps.data.model.SearchUiStatus
 import com.odaq.maps.data.model.TrafficProviderStatus
+import com.odaq.maps.data.model.TransitLeg
 import com.odaq.maps.data.model.TransportMode
 import com.odaq.maps.navigation.GpsFix
 import com.odaq.maps.navigation.TtsLanguageStatus
@@ -1239,12 +1245,15 @@ fun RoutePreviewPanel(
             mutableStateOf(state.routeOptions.avoidTolls || state.routeOptions.avoidHighways || state.routeOptions.avoidFerries)
         }
         Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth()
         ) {
             ModeChip(Icons.Rounded.DirectionsCar, strings.drive, state.routeOptions.mode == TransportMode.DRIVE, Modifier.weight(1f)) {
                 onSelectMode(TransportMode.DRIVE)
+            }
+            ModeChip(Icons.Rounded.DirectionsBus, strings.transit, state.routeOptions.mode == TransportMode.TRANSIT, Modifier.weight(1f)) {
+                onSelectMode(TransportMode.TRANSIT)
             }
             ModeChip(Icons.AutoMirrored.Rounded.DirectionsWalk, strings.walk, state.routeOptions.mode == TransportMode.WALK, Modifier.weight(1f)) {
                 onSelectMode(TransportMode.WALK)
@@ -1530,14 +1539,17 @@ fun RoutePreviewTopCard(
 
         Spacer(Modifier.height(8.dp))
 
-        // Single-line Mode Tabs + Compact Tune Icon (NEVER wraps "Bisiklet"!)
+        // Single-line 4-Mode Tabs (Drive / Bus / Walk / Bike) + Compact Tune Icon
         Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth()
         ) {
             ModeChip(Icons.Rounded.DirectionsCar, strings.drive, state.routeOptions.mode == TransportMode.DRIVE, Modifier.weight(1f)) {
                 onSelectMode(TransportMode.DRIVE)
+            }
+            ModeChip(Icons.Rounded.DirectionsBus, strings.transit, state.routeOptions.mode == TransportMode.TRANSIT, Modifier.weight(1f)) {
+                onSelectMode(TransportMode.TRANSIT)
             }
             ModeChip(Icons.AutoMirrored.Rounded.DirectionsWalk, strings.walk, state.routeOptions.mode == TransportMode.WALK, Modifier.weight(1f)) {
                 onSelectMode(TransportMode.WALK)
@@ -1549,7 +1561,7 @@ fun RoutePreviewTopCard(
             IconButton(
                 onClick = { showRouteOptions = !showRouteOptions },
                 modifier = Modifier
-                    .size(38.dp)
+                    .size(36.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(if (showRouteOptions || hasAvoids) OdaqColors.OdaqBlue.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant)
             ) {
@@ -1580,7 +1592,7 @@ fun RoutePreviewTopCard(
 
 /**
  * Google Maps-style Compact Bottom Bar for Route Preview on phones:
- * Shows selected route duration/distance/ETA, sleek alternative route pills, and Cobalt Start button.
+ * Shows selected route duration/distance/ETA, Transit line badges & stops for Bus/Metro, sleek alternatives, and Cobalt Start button.
  */
 @Composable
 fun RoutePreviewBottomCard(
@@ -1677,6 +1689,15 @@ fun RoutePreviewBottomCard(
                         }
                     }
 
+                    // Google Maps Public Transit Leg Badges & Stop Breakdown (Bus / Metro / Tram)
+                    if (selectedRoute.transitLegs.isNotEmpty()) {
+                        TransitLegBadgeChain(legs = selectedRoute.transitLegs)
+                        TransitLegStepsSummary(
+                            legs = selectedRoute.transitLegs,
+                            language = state.language
+                        )
+                    }
+
                     if (loadState.routes.size > 1) {
                         Row(
                             modifier = Modifier
@@ -1686,6 +1707,12 @@ fun RoutePreviewBottomCard(
                         ) {
                             loadState.routes.forEachIndexed { idx, r ->
                                 val isSel = idx == loadState.selectedIndex
+                                val chipLabel = if (r.transitLegs.isNotEmpty()) {
+                                    val lines = r.transitLegs.filter { it.mode != "WALK" }.joinToString(" › ") { it.lineName.ifBlank { it.mode } }
+                                    "${GeoMath.formatDuration(r.durationSeconds, state.language)} • $lines"
+                                } else {
+                                    "${GeoMath.formatDuration(r.durationSeconds, state.language)} • ${GeoMath.formatDistance(r.distanceMeters, state.language, state.distanceUnit)}"
+                                }
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier
@@ -1696,7 +1723,7 @@ fun RoutePreviewBottomCard(
                                         .padding(horizontal = 10.dp, vertical = 6.dp)
                                 ) {
                                     Text(
-                                        text = "${GeoMath.formatDuration(r.durationSeconds, state.language)} • ${GeoMath.formatDistance(r.distanceMeters, state.language, state.distanceUnit)}",
+                                        text = chipLabel,
                                         fontSize = 12.sp,
                                         fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
                                         color = if (isSel) accentBlue else MaterialTheme.colorScheme.onSurface,
@@ -2078,6 +2105,7 @@ fun SavedHubPanel(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(fr.title, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         val modeLabel = when (fr.mode) {
+                            TransportMode.TRANSIT.name -> strings.transit
                             TransportMode.WALK.name -> strings.walk
                             TransportMode.BIKE.name -> strings.bike
                             else -> strings.drive
@@ -2701,21 +2729,164 @@ private fun ModeChip(
             .clip(RoundedCornerShape(14.dp))
             .background(if (selected) OdaqColors.OdaqBlue else MaterialTheme.colorScheme.surfaceVariant)
             .clickable { onClick() }
-            .padding(vertical = 10.dp, horizontal = 8.dp),
+            .padding(vertical = 10.dp, horizontal = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center
     ) {
-        Icon(icon, null, tint = if (selected) Color.White else MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(16.dp))
-        Spacer(Modifier.width(4.dp))
+        Icon(icon, null, tint = if (selected) Color.White else MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(15.dp))
+        Spacer(Modifier.width(3.dp))
         Text(
             text = label,
-            fontSize = 12.sp,
+            fontSize = 11.5.sp,
             fontWeight = FontWeight.SemiBold,
             color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Ellipsis
         )
+    }
+}
+
+@Composable
+private fun TransitLegBadgeChain(legs: List<TransitLeg>) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        legs.forEachIndexed { idx, leg ->
+            if (idx > 0) {
+                Text("›", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (leg.mode == "WALK") {
+                val mins = (leg.durationSeconds / 60.0).toInt().coerceAtLeast(1)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f))
+                        .padding(horizontal = 6.dp, vertical = 4.dp)
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Rounded.DirectionsWalk,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Spacer(Modifier.width(2.dp))
+                    Text(
+                        text = "$mins",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            } else {
+                val badgeBg = when (leg.mode) {
+                    "SUBWAY" -> Color(0xFFD93025) // Metro red
+                    "TRAM" -> Color(0xFF0F9D58)   // Tram green
+                    "RAIL", "REGIONAL_RAIL", "SUBURBAN" -> Color(0xFF7C3AED)
+                    "FERRY" -> Color(0xFF0284C7)
+                    else -> OdaqColors.OdaqBlue   // Bus cobalt blue
+                }
+                val modeIcon = when (leg.mode) {
+                    "SUBWAY" -> Icons.Rounded.Subway
+                    "TRAM" -> Icons.Rounded.Tram
+                    "RAIL", "REGIONAL_RAIL", "SUBURBAN" -> Icons.Rounded.Train
+                    "FERRY" -> Icons.Rounded.DirectionsBoat
+                    else -> Icons.Rounded.DirectionsBus
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(badgeBg)
+                        .padding(horizontal = 7.dp, vertical = 4.dp)
+                ) {
+                    Icon(modeIcon, contentDescription = null, tint = Color.White, modifier = Modifier.size(13.dp))
+                    if (leg.lineName.isNotBlank()) {
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = leg.lineName,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color.White,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TransitLegStepsSummary(
+    legs: List<TransitLeg>,
+    language: AppLanguage
+) {
+    val tr = language == AppLanguage.TURKISH
+    val ridingLegs = legs.filter { it.mode != "WALK" }
+    if (ridingLegs.isEmpty()) return
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        ridingLegs.take(3).forEach { leg ->
+            val modeLabel = when (leg.mode) {
+                "SUBWAY" -> if (tr) "Metro" else "Metro"
+                "TRAM" -> if (tr) "Tramvay" else "Tram"
+                "RAIL", "REGIONAL_RAIL", "SUBURBAN" -> if (tr) "Banliyö" else "Rail"
+                "FERRY" -> if (tr) "Vapur" else "Ferry"
+                else -> if (tr) "Otobüs" else "Bus"
+            }
+            val timeInfo = if (leg.departureTimeLabel.isNotBlank() && leg.arrivalTimeLabel.isNotBlank()) {
+                "${leg.departureTimeLabel}–${leg.arrivalTimeLabel}"
+            } else {
+                GeoMath.formatDuration(leg.durationSeconds, language)
+            }
+            val stopLabel = if (leg.stopCount > 0) {
+                " • ${leg.stopCount} ${if (tr) "durak" else "stops"}"
+            } else ""
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = leg.lineName.ifBlank { modeLabel },
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = if (leg.mode == "SUBWAY") OdaqColors.TrafficRed else OdaqColors.OdaqBlue,
+                    modifier = Modifier.width(52.dp),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "${leg.fromName} → ${leg.toName}",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "$timeInfo$stopLabel${if (leg.headsign.isNotBlank()) " • ${leg.headsign}" else ""}",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
     }
 }
 

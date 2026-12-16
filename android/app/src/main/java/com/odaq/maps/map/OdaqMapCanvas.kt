@@ -381,9 +381,10 @@ fun OdaqMapCanvas(
         motion.userGesturePausedFollow = false
 
         val density = context.resources.displayMetrics.density
-        val targetPadTop = computeNavAnchorTopPad(density)
-        val targetPadBottom = currentBottomPaddingPx.toDouble()
-        val targetPadLeft = currentLeftPaddingPx.toDouble()
+        // Only apply lower-third nav padding while actively navigating; reset to 0 on Explore/PlaceDetail so stale nav padding NEVER leaks!
+        val targetPadTop = if (currentIsNavigating) computeNavAnchorTopPad(density) else 0.0
+        val targetPadBottom = if (currentIsNavigating) currentBottomPaddingPx.toDouble() else 0.0
+        val targetPadLeft = if (currentIsNavigating) currentLeftPaddingPx.toDouble() else 0.0
 
         if (!cmd.isContinuousFollow) {
             val position = CameraPosition.Builder()
@@ -406,7 +407,7 @@ fun OdaqMapCanvas(
         }
     }
 
-    // One-shot camera bounds fit (Route Preview / Overview / Search Pins) — NEVER replays on HUD padding changes!
+    // One-shot camera bounds fit (Route Preview / Overview / Search Pins) — ALWAYS clears stale nav padding/tilt/bearing!
     LaunchedEffect(mapInstance, cameraBounds?.nonce) {
         val map = mapInstance ?: return@LaunchedEffect
         val cmd = cameraBounds ?: return@LaunchedEffect
@@ -414,19 +415,58 @@ fun OdaqMapCanvas(
         motion.lastAppliedBoundsNonce = cmd.nonce
         if (cmd.points.size < 2) return@LaunchedEffect
         motion.userGesturePausedFollow = true
+
+        // Allow one layout pass if top/bottom preview cards haven't reported measured height yet
+        if (currentTopPaddingPx == 0 || currentBottomPaddingPx == 0) {
+            kotlinx.coroutines.delay(60L)
+        }
         runCatching {
             val builder = LatLngBounds.Builder()
             cmd.points.forEach { builder.include(LatLng(it.lat, it.lon)) }
             val bounds = builder.build()
             val density = context.resources.displayMetrics.density
-            val padSide = (42 * density).toInt()
-            val padLeft = currentLeftPaddingPx + padSide
-            val padTop = (currentTopPaddingPx.takeIf { it > 0 } ?: (120 * density).toInt()) + (24 * density).toInt()
-            val padBottom = (currentBottomPaddingPx.takeIf { it > 0 } ?: (220 * density).toInt()) + (24 * density).toInt()
-            map.animateCamera(
-                CameraUpdateFactory.newLatLngBounds(bounds, padLeft, padTop, padSide, padBottom),
-                620
+            val viewW = mapView.width.takeIf { it > 0 } ?: context.resources.displayMetrics.widthPixels
+            val viewH = mapView.height.takeIf { it > 0 } ?: context.resources.displayMetrics.heightPixels
+
+            val padSide = (40 * density).toInt().coerceAtMost((viewW * 0.14f).toInt())
+            val padLeft = (currentLeftPaddingPx + padSide).coerceAtMost((viewW * 0.48f).toInt())
+            val rawTop = (currentTopPaddingPx.takeIf { it > 0 } ?: (175 * density).toInt()) + (22 * density).toInt()
+            val rawBottom = (currentBottomPaddingPx.takeIf { it > 0 } ?: (215 * density).toInt()) + (22 * density).toInt()
+            // Cap vertical padding to at most 68% of viewport so MapLibre NEVER shifts bounds off-screen!
+            val maxTotalV = (viewH * 0.68f).toInt()
+            val scaleV = if (rawTop + rawBottom > maxTotalV && rawTop + rawBottom > 0) {
+                maxTotalV.toFloat() / (rawTop + rawBottom).toFloat()
+            } else 1f
+            val safeTop = (rawTop * scaleV).toInt()
+            val safeBottom = (rawBottom * scaleV).toInt()
+
+            // Clear any lingering native padding from Active Navigation BEFORE fitting bounds!
+            map.moveCamera(
+                CameraUpdateFactory.newCameraPosition(
+                    CameraPosition.Builder(map.cameraPosition)
+                        .padding(0.0, 0.0, 0.0, 0.0)
+                        .build()
+                )
             )
+            val fitted = map.getCameraForLatLngBounds(
+                bounds,
+                intArrayOf(padLeft, safeTop, padSide, safeBottom),
+                0.0,
+                0.0
+            )
+            if (fitted != null) {
+                val cleanPos = CameraPosition.Builder(fitted)
+                    .bearing(0.0)
+                    .tilt(0.0)
+                    .padding(0.0, 0.0, 0.0, 0.0)
+                    .build()
+                map.animateCamera(CameraUpdateFactory.newCameraPosition(cleanPos), 600)
+            } else {
+                map.animateCamera(
+                    CameraUpdateFactory.newLatLngBounds(bounds, padLeft, safeTop, padSide, safeBottom),
+                    600
+                )
+            }
         }
     }
 

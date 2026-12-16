@@ -10,6 +10,7 @@ data class GeoPoint(
 
 enum class TransportMode(val valhallaCosting: String, val tomtomMode: String) {
     DRIVE("auto", "car"),
+    TRANSIT("bus", "bus"),
     WALK("pedestrian", "pedestrian"),
     BIKE("bicycle", "bicycle")
 }
@@ -253,6 +254,21 @@ enum class TrafficSeverity {
 }
 
 @Serializable
+data class TransitLeg(
+    val mode: String, // WALK, BUS, SUBWAY, TRAM, RAIL, FERRY, REGIONAL_RAIL
+    val lineName: String = "",
+    val headsign: String = "",
+    val fromName: String = "",
+    val toName: String = "",
+    val departureTimeLabel: String = "",
+    val arrivalTimeLabel: String = "",
+    val durationSeconds: Double = 0.0,
+    val distanceMeters: Double = 0.0,
+    val stopCount: Int = 0,
+    val colorHex: String? = null
+)
+
+@Serializable
 data class NavigationRoute(
     val id: String,
     val summary: String,
@@ -261,14 +277,16 @@ data class NavigationRoute(
     val trafficDelaySeconds: Int = 0,
     val geometry: List<GeoPoint>,
     val maneuvers: List<RouteManeuver>,
-    val source: String, // "Valhalla", "TomTom Traffic", "ODAQ Offline"
+    val source: String, // "Valhalla", "TomTom Traffic", "Transitous GTFS", "ODAQ Offline"
     val trafficSegments: List<TrafficDelaySegment> = emptyList(),
     val hasToll: Boolean = false,
     val hasFerry: Boolean = false,
     val waypoints: List<PlaceResult> = emptyList(),
     val fetchedAtMillis: Long = System.currentTimeMillis(),
     val hasLiveTrafficData: Boolean = false,
-    val trafficFreshness: RouteTrafficFreshness = RouteTrafficFreshness.ESTIMATED
+    val trafficFreshness: RouteTrafficFreshness = RouteTrafficFreshness.ESTIMATED,
+    val transitLegs: List<TransitLeg> = emptyList(),
+    val transfers: Int = 0
 )
 
 /**

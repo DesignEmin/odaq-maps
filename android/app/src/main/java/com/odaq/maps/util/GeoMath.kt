@@ -349,6 +349,7 @@ object GeoMath {
 
         return when (mode) {
             TransportMode.DRIVE -> remainingRouteMeters <= 45.0 && crowFliesToDestinationMeters <= 35.0
+            TransportMode.TRANSIT -> remainingRouteMeters <= 35.0 && crowFliesToDestinationMeters <= 30.0
             TransportMode.BIKE -> remainingRouteMeters <= 30.0 && crowFliesToDestinationMeters <= 25.0
             TransportMode.WALK -> remainingRouteMeters <= 20.0 && crowFliesToDestinationMeters <= 18.0
         }

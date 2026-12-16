@@ -831,6 +831,70 @@ class AuditF01ToF23RegressionTest {
         assertEquals("Fatih Sultan Mehmet Bulvarı", clean.primaryTitle)
     }
 
+    @Test
+    fun transitousGtfsBusAndMetroItineraryParsingWithPrecision7Polyline() {
+        val sampleTransitous = """
+            {
+              "itineraries": [
+                {
+                  "duration": 3060,
+                  "transfers": 1,
+                  "legs": [
+                    {
+                      "mode": "WALK",
+                      "duration": 240,
+                      "distance": 216.0,
+                      "from": { "name": "START", "lat": 40.0410, "lon": 32.6355, "departure": "2026-12-17T03:09:00Z" },
+                      "to": { "name": "YURT SK.", "lat": 40.041954, "lon": 32.637352, "arrival": "2026-12-17T03:13:00Z" },
+                      "legGeometry": { "points": "gmbvzVshanmR}_Bw{@}qC{|Ag}@wd@", "precision": 7 }
+                    },
+                    {
+                      "mode": "BUS",
+                      "routeShortName": "502",
+                      "headsign": "KAHRAMANKAZAN-SIHHİYE",
+                      "duration": 960,
+                      "from": { "name": "YURT SK.", "lat": 40.041954, "lon": 32.637352, "departure": "2026-12-17T03:13:00Z" },
+                      "to": { "name": "HAVA ULAŞTIRMA", "lat": 39.95609, "lon": 32.69222, "arrival": "2026-12-17T03:29:00Z" },
+                      "intermediateStops": [{}, {}, {}],
+                      "legGeometry": { "points": "", "precision": 7 }
+                    },
+                    {
+                      "mode": "SUBWAY",
+                      "routeShortName": "M1-D",
+                      "headsign": "OSB TÖREKENT",
+                      "duration": 720,
+                      "from": { "name": "İSTANBUL YOLU", "lat": 39.9600, "lon": 32.6700, "departure": "2026-12-17T03:35:00Z" },
+                      "to": { "name": "ERYAMAN 1-2 METRO", "lat": 39.9690, "lon": 32.6330, "arrival": "2026-12-17T03:47:00Z" },
+                      "intermediateStops": [{}],
+                      "legGeometry": { "points": "", "precision": 7 }
+                    }
+                  ]
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val routes = RoutingRepository.parseTransitousResponse(
+            raw = sampleTransitous,
+            language = AppLanguage.TURKISH,
+            zoneId = java.time.ZoneId.of("Europe/Istanbul")
+        )
+        assertEquals(1, routes.size)
+        val r = routes.first()
+        assertEquals("Transitous GTFS", r.source)
+        assertEquals(1, r.transfers)
+        assertEquals(3, r.transitLegs.size)
+        assertEquals("502", r.transitLegs[1].lineName)
+        assertEquals(4, r.transitLegs[1].stopCount) // 3 intermediate + 1 alighting
+        assertEquals("06:13", r.transitLegs[1].departureTimeLabel) // UTC+3 Istanbul
+        assertEquals("M1-D", r.transitLegs[2].lineName)
+        assertTrue(r.summary.contains("502 › M1-D"))
+        assertTrue(r.summary.contains("1 aktarma"))
+        // Verify precision-7 polyline decoded into Ankara latitude ~40.04 (not 400.4!)
+        assertTrue(r.geometry.first().lat in 40.0..40.1)
+        assertTrue(r.geometry.first().lon in 32.6..32.7)
+    }
+
     // --- Helper ---
 
     private fun sampleStraightRoute(distanceMeters: Double, durationSeconds: Double): NavigationRoute {

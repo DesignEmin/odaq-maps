@@ -113,6 +113,7 @@ object NavigationProgressEngine {
         // F10: Mark intermediate stops visited ONLY on reliable GPS near stop & aligned with route progress
         val stopVisitRadius = when (input.mode) {
             TransportMode.DRIVE -> 65.0
+            TransportMode.TRANSIT -> 50.0
             TransportMode.BIKE -> 40.0
             TransportMode.WALK -> 30.0
         }

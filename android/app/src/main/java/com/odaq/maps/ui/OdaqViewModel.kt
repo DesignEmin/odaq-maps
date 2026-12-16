@@ -1635,16 +1635,29 @@ class OdaqViewModel(application: Application) : AndroidViewModel(application) {
             if (requestId != routeRequestSeq) return@launch
 
             if (routes.isEmpty()) {
+                val isTransit = effectiveOptions.mode == TransportMode.TRANSIT
                 val errMsg = if (_uiState.value.language == AppLanguage.TURKISH) {
-                    if (!_uiState.value.isOnline)
-                        "Çevrim dışı rota hesaplanamadı. Bu şehir için doğrulanmış harita ve yol ağı paketini indirin."
-                    else
-                        "Rota hesaplanamadı. Bağlantınızı veya seçili durakları kontrol edip tekrar deneyin."
+                    when {
+                        isTransit && !_uiState.value.isOnline ->
+                            "Otobüs / toplu taşıma hatları için internet bağlantısı gereklidir."
+                        isTransit ->
+                            "Bu güzergâh için kayıtlı otobüs / toplu taşıma hattı bulunamadı."
+                        !_uiState.value.isOnline ->
+                            "Çevrim dışı rota hesaplanamadı. Bu şehir için doğrulanmış harita ve yol ağı paketini indirin."
+                        else ->
+                            "Rota hesaplanamadı. Bağlantınızı veya seçili durakları kontrol edip tekrar deneyin."
+                    }
                 } else {
-                    if (!_uiState.value.isOnline)
-                        "Offline route unavailable. Download a verified city map & road network pack."
-                    else
-                        "Could not calculate route. Check connection or stops and try again."
+                    when {
+                        isTransit && !_uiState.value.isOnline ->
+                            "Internet connection is required for bus / public transit schedules."
+                        isTransit ->
+                            "No public transit / bus route found for this corridor."
+                        !_uiState.value.isOnline ->
+                            "Offline route unavailable. Download a verified city map & road network pack."
+                        else ->
+                            "Could not calculate route. Check connection or stops and try again."
+                    }
                 }
                 _uiState.update {
                     if (requestId != routeRequestSeq) it
@@ -1657,6 +1670,10 @@ class OdaqViewModel(application: Application) : AndroidViewModel(application) {
                 showBanner(errMsg)
             } else {
                 val primary = routes.first()
+                val fitPoints = buildList {
+                    addAll(primary.geometry)
+                    waypoints.forEach { add(GeoPoint(it.lat, it.lon)) }
+                }
                 _uiState.update {
                     if (requestId != routeRequestSeq) it
                     else it.copy(
@@ -1665,7 +1682,7 @@ class OdaqViewModel(application: Application) : AndroidViewModel(application) {
                         ),
                         cameraMode = CameraMode.ROUTE_OVERVIEW,
                         cameraCommand = null,
-                        cameraBounds = if (primary.geometry.size >= 2) CameraBoundsCommand(primary.geometry) else it.cameraBounds
+                        cameraBounds = if (fitPoints.size >= 2) CameraBoundsCommand(fitPoints) else it.cameraBounds
                     )
                 }
                 if (autoStartNav) {
@@ -1680,11 +1697,18 @@ class OdaqViewModel(application: Application) : AndroidViewModel(application) {
         if (state.sheetMode == MainSheetMode.ROUTE_PREVIEW) {
             val success = state.routePreview.loadState as? RoutePreviewLoadState.Success ?: return
             if (index !in success.routes.indices) return
+            val chosen = success.routes[index]
+            val fitPoints = buildList {
+                addAll(chosen.geometry)
+                chosen.waypoints.forEach { add(GeoPoint(it.lat, it.lon)) }
+            }
             _uiState.update {
                 it.copy(
                     routePreview = it.routePreview.copy(
                         loadState = success.copy(selectedIndex = index)
-                    )
+                    ),
+                    cameraCommand = null,
+                    cameraBounds = if (fitPoints.size >= 2) CameraBoundsCommand(fitPoints) else it.cameraBounds
                 )
             }
             return

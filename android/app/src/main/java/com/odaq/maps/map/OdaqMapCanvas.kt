@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
@@ -26,8 +27,13 @@ import com.odaq.maps.data.model.PlaceResult
 import com.odaq.maps.data.model.TrafficIncident
 import com.odaq.maps.data.model.TrafficSeverity
 import com.odaq.maps.navigation.GpsFix
+import com.odaq.maps.navigation.HeadingResolver
 import com.odaq.maps.ui.CameraBoundsCommand
 import com.odaq.maps.ui.CameraCommand
+import com.odaq.maps.util.GeoMath
+import kotlinx.coroutines.isActive
+import kotlin.math.abs
+import kotlin.math.exp
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
@@ -118,6 +124,14 @@ fun OdaqMapCanvas(
     val currentOnViewportChanged by rememberUpdatedState(onViewportChanged)
     val currentOnUserDraggedMap by rememberUpdatedState(onUserDraggedMap)
 
+    val currentIsNavigating by rememberUpdatedState(isNavigating)
+    val currentIsLocationReliable by rememberUpdatedState(isLocationReliable)
+    val currentBatterySaver by rememberUpdatedState(batterySaverEnabled)
+    val currentCameraCommand by rememberUpdatedState(cameraCommand)
+    val currentTopPaddingPx by rememberUpdatedState(topPaddingPx)
+    val currentBottomPaddingPx by rememberUpdatedState(bottomPaddingPx)
+    val currentLeftPaddingPx by rememberUpdatedState(leftPaddingPx)
+
     val mapView = remember {
         MapView(context).apply {
             onCreate(null)
@@ -127,6 +141,7 @@ fun OdaqMapCanvas(
     var mapInstance by remember { mutableStateOf<MapLibreMap?>(null) }
     var styleReadyNonce by remember { mutableStateOf(0) }
     val appliedStyleKey = remember { mutableStateOf("") }
+    val motion = remember { NavMotionState() }
 
     DisposableEffect(lifecycleOwner, mapView) {
         val observer = LifecycleEventObserver { _, event ->
@@ -164,34 +179,26 @@ fun OdaqMapCanvas(
         val styleJson = OdaqMapStyleBuilder.buildStyleJson(isDark, mapLayer, isAmoled)
         map.setStyle(Style.Builder().fromJson(styleJson)) { style ->
             setupOdaqOverlays(style, isDark)
+            motion.lastPuckImage = ""
+            motion.forceRedrawPuck = true
             styleReadyNonce++
         }
     }
 
-    // Update routes, traffic flow overlay, incidents, search pins, destination pin, and ODAQ user puck/arrow
-    LaunchedEffect(
-        mapInstance,
-        styleReadyNonce,
-        routes,
-        selectedRouteIndex,
-        selectedPlace,
-        searchPins,
-        gpsFix,
-        userHeadingDeg,
-        isLocationReliable,
-        showTrafficOverlay,
-        incidents,
-        trafficTileUrl,
-        isNavigating
-    ) {
+    // Effect 1: Traffic flow raster tiles (ONLY when traffic visibility or URL changes)
+    LaunchedEffect(mapInstance, styleReadyNonce, showTrafficOverlay, trafficTileUrl) {
+        val map = mapInstance ?: return@LaunchedEffect
+        val style = map.style ?: return@LaunchedEffect
+        if (!style.isFullyLoaded) return@LaunchedEffect
+        updateTrafficTileOverlay(style, if (showTrafficOverlay) trafficTileUrl else null)
+    }
+
+    // Effect 2: Routes, congestion segments & incidents (NEVER re-runs on GPS/compass ticks!)
+    LaunchedEffect(mapInstance, styleReadyNonce, routes, selectedRouteIndex, showTrafficOverlay, incidents) {
         val map = mapInstance ?: return@LaunchedEffect
         val style = map.style ?: return@LaunchedEffect
         if (!style.isFullyLoaded) return@LaunchedEffect
 
-        // 1. Live TomTom Traffic Flow Tile Layer (F11: strictly gated by showTrafficOverlay)
-        updateTrafficTileOverlay(style, if (showTrafficOverlay) trafficTileUrl else null)
-
-        // 2. Alternative routes (muted graphite-slate, matte)
         val altFeatures = routes.mapIndexedNotNull { idx, route ->
             if (idx == selectedRouteIndex || route.geometry.size < 2) null
             else Feature.fromGeometry(
@@ -201,7 +208,6 @@ fun OdaqMapCanvas(
         style.getSourceAs<GeoJsonSource>(SRC_ALT_ROUTES)
             ?.setGeoJson(FeatureCollection.fromFeatures(altFeatures))
 
-        // 3. Active Route in Matte ODAQ Cobalt Blue (#0B63F6) — ZERO glow/halo/neon!
         val activeRoute = routes.getOrNull(selectedRouteIndex)
         val activeFeatures = if (activeRoute != null && activeRoute.geometry.size >= 2) {
             listOf(
@@ -213,7 +219,6 @@ fun OdaqMapCanvas(
         style.getSourceAs<GeoJsonSource>(SRC_ACTIVE_ROUTE)
             ?.setGeoJson(FeatureCollection.fromFeatures(activeFeatures))
 
-        // 4. Route Traffic Congestion Segments (F11: hidden when showTrafficOverlay == false)
         val trafficSegFeatures = ArrayList<Feature>()
         if (showTrafficOverlay && activeRoute != null) {
             for (seg in activeRoute.trafficSegments) {
@@ -233,7 +238,6 @@ fun OdaqMapCanvas(
         style.getSourceAs<GeoJsonSource>(SRC_TRAFFIC_SEGS)
             ?.setGeoJson(FeatureCollection.fromFeatures(trafficSegFeatures))
 
-        // 5. Real Traffic Incidents (F11: hidden cleanly when showTrafficOverlay == false)
         val incFeatures = if (showTrafficOverlay) {
             incidents.map { inc ->
                 Feature.fromGeometry(Point.fromLngLat(inc.lon, inc.lat)).apply {
@@ -244,8 +248,14 @@ fun OdaqMapCanvas(
         } else emptyList()
         style.getSourceAs<GeoJsonSource>(SRC_INCIDENTS)
             ?.setGeoJson(FeatureCollection.fromFeatures(incFeatures))
+    }
 
-        // 6. Search / Category Result Pins on Map
+    // Effect 3: Search pins & destination pin (ONLY when pins or selection change)
+    LaunchedEffect(mapInstance, styleReadyNonce, selectedPlace, searchPins) {
+        val map = mapInstance ?: return@LaunchedEffect
+        val style = map.style ?: return@LaunchedEffect
+        if (!style.isFullyLoaded) return@LaunchedEffect
+
         val searchPinFeatures = searchPins
             .filter { selectedPlace == null || it.id != selectedPlace.id }
             .take(25)
@@ -258,74 +268,287 @@ fun OdaqMapCanvas(
         style.getSourceAs<GeoJsonSource>(SRC_SEARCH_PINS)
             ?.setGeoJson(FeatureCollection.fromFeatures(searchPinFeatures))
 
-        // 7. Selected Place Pin
         val pinFeatures = if (selectedPlace != null) {
             listOf(Feature.fromGeometry(Point.fromLngLat(selectedPlace.lon, selectedPlace.lat)))
         } else emptyList()
         style.getSourceAs<GeoJsonSource>(SRC_DEST_PIN)
             ?.setGeoJson(FeatureCollection.fromFeatures(pinFeatures))
-
-        // 8. User Location Puck (F05 / F20: non-directional dot when heading unknown; muted uncertain ring when weak/stale)
-        val puckFeatures = if (gpsFix != null) {
-            listOf(Feature.fromGeometry(Point.fromLngLat(gpsFix.lon, gpsFix.lat)))
-        } else emptyList()
-        style.getSourceAs<GeoJsonSource>(SRC_USER_PUCK)
-            ?.setGeoJson(FeatureCollection.fromFeatures(puckFeatures))
-
-        val hasRealHeading = userHeadingDeg != null && userHeadingDeg.isFinite()
-        val puckImage = when {
-            !isLocationReliable -> IMG_USER_PUCK_UNCERTAIN
-            isNavigating && hasRealHeading -> IMG_NAV_CHEVRON
-            hasRealHeading -> IMG_USER_PUCK_DIR
-            else -> IMG_USER_PUCK_DOT
-        }
-        style.getLayerAs<SymbolLayer>(LYR_USER_PUCK)?.setProperties(
-            PropertyFactory.iconImage(puckImage),
-            PropertyFactory.iconRotate(if (hasRealHeading && isLocationReliable) userHeadingDeg else 0f)
-        )
     }
 
-    // Smooth camera position animations with dynamic measured HUD padding (Visual Fix!)
-    LaunchedEffect(mapInstance, cameraCommand, topPaddingPx, bottomPaddingPx, leftPaddingPx, isNavigating) {
+    // Feed new GPS fixes into the continuous glide interpolator (zero teleportation!)
+    LaunchedEffect(gpsFix) {
+        val fix = gpsFix
+        if (fix == null) {
+            motion.initialized = false
+            motion.forceRedrawPuck = true
+            return@LaunchedEffect
+        }
+        val now = System.nanoTime()
+        if (!motion.initialized) {
+            motion.fromLat = fix.lat
+            motion.fromLon = fix.lon
+            motion.toLat = fix.lat
+            motion.toLon = fix.lon
+            motion.renderedLat = fix.lat
+            motion.renderedLon = fix.lon
+            motion.glideStartNanos = now
+            motion.glideDurationNanos = 1_000_000_000L
+            motion.lastFixReceivedNanos = now
+            motion.initialized = true
+            motion.forceRedrawPuck = true
+        } else {
+            val jumpMeters = GeoMath.distanceMeters(motion.renderedLat, motion.renderedLon, fix.lat, fix.lon)
+            if (jumpMeters > 250.0) {
+                motion.fromLat = fix.lat
+                motion.fromLon = fix.lon
+                motion.toLat = fix.lat
+                motion.toLon = fix.lon
+                motion.renderedLat = fix.lat
+                motion.renderedLon = fix.lon
+                motion.glideStartNanos = now
+                motion.glideDurationNanos = 1_000_000_000L
+                motion.forceRedrawPuck = true
+            } else if (jumpMeters >= 0.15) {
+                val measuredInterval = now - motion.lastFixReceivedNanos
+                val durationNanos = if (measuredInterval in 250_000_000L..2_500_000_000L) {
+                    // Match measured GNSS cadence slightly padded by 8% so movement never hits a dead stop between fixes
+                    (measuredInterval * 1.08).toLong().coerceIn(520_000_000L, 1_400_000_000L)
+                } else {
+                    1_000_000_000L
+                }
+                motion.fromLat = motion.renderedLat
+                motion.fromLon = motion.renderedLon
+                motion.toLat = fix.lat
+                motion.toLon = fix.lon
+                motion.glideStartNanos = now
+                motion.glideDurationNanos = durationNanos
+            }
+            motion.lastFixReceivedNanos = now
+        }
+    }
+
+    // Feed heading updates directly into motion state without rebuilding map layers
+    LaunchedEffect(userHeadingDeg) {
+        motion.targetHeadingDeg = userHeadingDeg
+    }
+
+    // One-shot camera commands (Recenter, Place Tap, 2D/3D, Start Nav) — strictly nonce-guarded!
+    LaunchedEffect(mapInstance, cameraCommand?.nonce) {
         val map = mapInstance ?: return@LaunchedEffect
         val cmd = cameraCommand ?: return@LaunchedEffect
+        if (cmd.nonce == motion.lastAppliedCameraNonce) return@LaunchedEffect
+        motion.lastAppliedCameraNonce = cmd.nonce
+        motion.userGesturePausedFollow = false
+
         val density = context.resources.displayMetrics.density
-        // In active navigation, shift target into lower half of the visible map area so upcoming junction stays open!
-        val navTopBiasPx = if (isNavigating) {
-            (topPaddingPx.coerceAtLeast((150 * density).toInt()) + (90 * density).toInt()).toDouble()
+        val targetPadTop = if (currentIsNavigating) {
+            (currentTopPaddingPx.coerceAtLeast((150 * density).toInt()) + (80 * density).toInt()).toDouble()
         } else {
-            topPaddingPx.toDouble()
+            currentTopPaddingPx.toDouble()
         }
-        val effectiveBottomPx = bottomPaddingPx.toDouble()
-        val position = CameraPosition.Builder()
-            .target(LatLng(cmd.lat, cmd.lon))
-            .zoom(cmd.zoom)
-            .tilt(cmd.tilt)
-            .bearing(cmd.bearing)
-            .padding(leftPaddingPx.toDouble(), navTopBiasPx, 0.0, effectiveBottomPx)
-            .build()
-        val durationMs = if (isNavigating) 420 else 580
-        map.animateCamera(CameraUpdateFactory.newCameraPosition(position), durationMs)
+        val targetPadBottom = currentBottomPaddingPx.toDouble()
+        val targetPadLeft = currentLeftPaddingPx.toDouble()
+
+        if (!cmd.isContinuousFollow) {
+            val position = CameraPosition.Builder()
+                .target(LatLng(cmd.lat, cmd.lon))
+                .zoom(cmd.zoom)
+                .tilt(cmd.tilt)
+                .bearing(cmd.bearing)
+                .padding(targetPadLeft, targetPadTop, 0.0, targetPadBottom)
+                .build()
+            map.animateCamera(CameraUpdateFactory.newCameraPosition(position), 520)
+            motion.renderedZoom = cmd.zoom
+            motion.renderedTilt = cmd.tilt
+            motion.renderedBearing = cmd.bearing
+            motion.renderedPadLeft = targetPadLeft
+            motion.renderedPadTop = targetPadTop
+            motion.renderedPadBottom = targetPadBottom
+            motion.followInitialized = true
+            // Let the one-shot animation complete before frame-locked follow takes over
+            motion.oneShotAnimatingUntilNanos = System.nanoTime() + 540_000_000L
+        }
     }
 
-    // Dynamic camera bounds fit using measured card heights instead of hardcoded single-phone padding
-    LaunchedEffect(mapInstance, cameraBounds, topPaddingPx, bottomPaddingPx, leftPaddingPx) {
+    // One-shot camera bounds fit (Route Preview / Overview / Search Pins) — NEVER replays on HUD padding changes!
+    LaunchedEffect(mapInstance, cameraBounds?.nonce) {
         val map = mapInstance ?: return@LaunchedEffect
         val cmd = cameraBounds ?: return@LaunchedEffect
+        if (cmd.nonce == motion.lastAppliedBoundsNonce) return@LaunchedEffect
+        motion.lastAppliedBoundsNonce = cmd.nonce
         if (cmd.points.size < 2) return@LaunchedEffect
+        motion.userGesturePausedFollow = true
         runCatching {
             val builder = LatLngBounds.Builder()
             cmd.points.forEach { builder.include(LatLng(it.lat, it.lon)) }
             val bounds = builder.build()
             val density = context.resources.displayMetrics.density
             val padSide = (42 * density).toInt()
-            val padLeft = leftPaddingPx + padSide
-            val padTop = (topPaddingPx.takeIf { it > 0 } ?: (120 * density).toInt()) + (24 * density).toInt()
-            val padBottom = (bottomPaddingPx.takeIf { it > 0 } ?: (220 * density).toInt()) + (24 * density).toInt()
+            val padLeft = currentLeftPaddingPx + padSide
+            val padTop = (currentTopPaddingPx.takeIf { it > 0 } ?: (120 * density).toInt()) + (24 * density).toInt()
+            val padBottom = (currentBottomPaddingPx.takeIf { it > 0 } ?: (220 * density).toInt()) + (24 * density).toInt()
             map.animateCamera(
                 CameraUpdateFactory.newLatLngBounds(bounds, padLeft, padTop, padSide, padBottom),
-                650
+                620
             )
+        }
+    }
+
+    // 60/120fps VSync Choreographer: glides puck smoothly AND frame-locks continuous nav camera (zero stutter!)
+    LaunchedEffect(mapInstance, styleReadyNonce) {
+        val map = mapInstance ?: return@LaunchedEffect
+        val density = context.resources.displayMetrics.density
+        var prevFrameNanos = 0L
+        var lastStepNanos = 0L
+
+        while (isActive) {
+            withFrameNanos { frameNanos ->
+                if (currentBatterySaver && frameNanos - lastStepNanos < 33_000_000L) {
+                    return@withFrameNanos
+                }
+                lastStepNanos = frameNanos
+                val dtSec = if (prevFrameNanos == 0L) 0.016 else {
+                    ((frameNanos - prevFrameNanos) / 1_000_000_000.0).coerceIn(0.004, 0.05)
+                }
+                prevFrameNanos = frameNanos
+
+                val style = map.style ?: return@withFrameNanos
+                if (!style.isFullyLoaded) return@withFrameNanos
+
+                if (!motion.initialized) {
+                    if (motion.forceRedrawPuck) {
+                        style.getSourceAs<GeoJsonSource>(SRC_USER_PUCK)
+                            ?.setGeoJson(FeatureCollection.fromFeatures(emptyList()))
+                        motion.forceRedrawPuck = false
+                    }
+                    return@withFrameNanos
+                }
+
+                // 1. Linear inter-fix glide (continuous velocity between 1Hz fixes -> zero stop-start stutter!)
+                val prevLat = motion.renderedLat
+                val prevLon = motion.renderedLon
+                val progress = ((frameNanos - motion.glideStartNanos).toDouble() /
+                    motion.glideDurationNanos.coerceAtLeast(1L)).coerceIn(0.0, 1.0)
+                motion.renderedLat = motion.fromLat + (motion.toLat - motion.fromLat) * progress
+                motion.renderedLon = motion.fromLon + (motion.toLon - motion.fromLon) * progress
+
+                val posMoved = motion.forceRedrawPuck ||
+                    abs(motion.renderedLat - prevLat) > 1e-7 ||
+                    abs(motion.renderedLon - prevLon) > 1e-7
+
+                if (posMoved) {
+                    style.getSourceAs<GeoJsonSource>(SRC_USER_PUCK)?.setGeoJson(
+                        FeatureCollection.fromFeatures(
+                            listOf(Feature.fromGeometry(Point.fromLngLat(motion.renderedLon, motion.renderedLat)))
+                        )
+                    )
+                    motion.forceRedrawPuck = false
+                }
+
+                // 2. Smooth puck icon & shortest-angle heading rotation
+                val targetHeading = motion.targetHeadingDeg?.takeIf { it.isFinite() }
+                val reliable = currentIsLocationReliable
+                val hasHeading = targetHeading != null
+                if (hasHeading) {
+                    val cur = motion.renderedHeadingDeg
+                    if (cur == null) {
+                        motion.renderedHeadingDeg = targetHeading
+                    } else {
+                        val delta = HeadingResolver.shortestAngleDelta(cur, targetHeading!!)
+                        val rotAlpha = (1.0 - exp(-10.0 * dtSec)).toFloat()
+                        motion.renderedHeadingDeg = ((cur + delta * rotAlpha) % 360f + 360f) % 360f
+                    }
+                } else {
+                    motion.renderedHeadingDeg = null
+                }
+
+                val puckImage = when {
+                    !reliable -> IMG_USER_PUCK_UNCERTAIN
+                    currentIsNavigating && hasHeading -> IMG_NAV_CHEVRON
+                    hasHeading -> IMG_USER_PUCK_DIR
+                    else -> IMG_USER_PUCK_DOT
+                }
+                val desiredRotate = if (hasHeading && reliable) (motion.renderedHeadingDeg ?: 0f) else 0f
+                val imageChanged = puckImage != motion.lastPuckImage
+                val rotChanged = abs(HeadingResolver.shortestAngleDelta(motion.lastAppliedPuckRotate, desiredRotate)) > 0.25f
+                if (imageChanged || rotChanged) {
+                    val layer = style.getLayerAs<SymbolLayer>(LYR_USER_PUCK)
+                    if (imageChanged) {
+                        layer?.setProperties(PropertyFactory.iconImage(puckImage))
+                        motion.lastPuckImage = puckImage
+                    }
+                    if (imageChanged || rotChanged) {
+                        layer?.setProperties(PropertyFactory.iconRotate(desiredRotate))
+                        motion.lastAppliedPuckRotate = desiredRotate
+                    }
+                }
+
+                // 3. Frame-locked continuous camera follow during active navigation (syncs puck + map 1:1!)
+                val followCmd = currentCameraCommand
+                if (currentIsNavigating &&
+                    followCmd != null &&
+                    followCmd.isContinuousFollow &&
+                    !motion.userGesturePausedFollow &&
+                    frameNanos >= motion.oneShotAnimatingUntilNanos
+                ) {
+                    val targetPadTop = (currentTopPaddingPx.coerceAtLeast((150 * density).toInt()) + (80 * density).toInt()).toDouble()
+                    val targetPadBottom = currentBottomPaddingPx.toDouble()
+                    val targetPadLeft = currentLeftPaddingPx.toDouble()
+
+                    if (!motion.followInitialized) {
+                        motion.renderedZoom = followCmd.zoom
+                        motion.renderedTilt = followCmd.tilt
+                        motion.renderedBearing = followCmd.bearing
+                        motion.renderedPadLeft = targetPadLeft
+                        motion.renderedPadTop = targetPadTop
+                        motion.renderedPadBottom = targetPadBottom
+                        motion.followInitialized = true
+                    } else {
+                        val camAlpha = 1.0 - exp(-6.5 * dtSec)
+                        val padAlpha = 1.0 - exp(-8.0 * dtSec)
+                        motion.renderedZoom += (followCmd.zoom - motion.renderedZoom) * camAlpha
+                        motion.renderedTilt += (followCmd.tilt - motion.renderedTilt) * camAlpha
+                        val bearDelta = HeadingResolver.shortestAngleDelta(
+                            motion.renderedBearing.toFloat(),
+                            followCmd.bearing.toFloat()
+                        ).toDouble()
+                        motion.renderedBearing = ((motion.renderedBearing + bearDelta * camAlpha) % 360.0 + 360.0) % 360.0
+                        motion.renderedPadLeft += (targetPadLeft - motion.renderedPadLeft) * padAlpha
+                        motion.renderedPadTop += (targetPadTop - motion.renderedPadTop) * padAlpha
+                        motion.renderedPadBottom += (targetPadBottom - motion.renderedPadBottom) * padAlpha
+                    }
+
+                    val camChanged = motion.forceRedrawCamera ||
+                        abs(motion.renderedLat - motion.lastCamLat) > 1e-7 ||
+                        abs(motion.renderedLon - motion.lastCamLon) > 1e-7 ||
+                        abs(motion.renderedZoom - motion.lastCamZoom) > 1e-3 ||
+                        abs(motion.renderedTilt - motion.lastCamTilt) > 0.05 ||
+                        abs(HeadingResolver.shortestAngleDelta(motion.lastCamBearing.toFloat(), motion.renderedBearing.toFloat())) > 0.05f ||
+                        abs(motion.renderedPadTop - motion.lastCamPadTop) > 0.5 ||
+                        abs(motion.renderedPadBottom - motion.lastCamPadBottom) > 0.5 ||
+                        abs(motion.renderedPadLeft - motion.lastCamPadLeft) > 0.5
+
+                    if (camChanged) {
+                        val camPos = CameraPosition.Builder()
+                            .target(LatLng(motion.renderedLat, motion.renderedLon))
+                            .zoom(motion.renderedZoom)
+                            .tilt(motion.renderedTilt)
+                            .bearing(motion.renderedBearing)
+                            .padding(motion.renderedPadLeft, motion.renderedPadTop, 0.0, motion.renderedPadBottom)
+                            .build()
+                        map.moveCamera(CameraUpdateFactory.newCameraPosition(camPos))
+                        motion.lastCamLat = motion.renderedLat
+                        motion.lastCamLon = motion.renderedLon
+                        motion.lastCamZoom = motion.renderedZoom
+                        motion.lastCamTilt = motion.renderedTilt
+                        motion.lastCamBearing = motion.renderedBearing
+                        motion.lastCamPadLeft = motion.renderedPadLeft
+                        motion.lastCamPadTop = motion.renderedPadTop
+                        motion.lastCamPadBottom = motion.renderedPadBottom
+                        motion.forceRedrawCamera = false
+                    }
+                }
+            }
         }
     }
 
@@ -390,6 +613,7 @@ fun OdaqMapCanvas(
                 }
                 map.addOnCameraMoveStartedListener { reason ->
                     if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) {
+                        motion.userGesturePausedFollow = true
                         currentOnUserDraggedMap()
                     }
                 }
@@ -408,6 +632,45 @@ fun OdaqMapCanvas(
             mapView
         }
     )
+}
+
+private class NavMotionState {
+    var initialized = false
+    var fromLat = 0.0
+    var fromLon = 0.0
+    var toLat = 0.0
+    var toLon = 0.0
+    var glideStartNanos = 0L
+    var glideDurationNanos = 1_000_000_000L
+    var lastFixReceivedNanos = 0L
+    var renderedLat = 0.0
+    var renderedLon = 0.0
+    var renderedHeadingDeg: Float? = null
+    var targetHeadingDeg: Float? = null
+    var forceRedrawPuck = false
+    var lastPuckImage = ""
+    var lastAppliedPuckRotate = 0f
+
+    var followInitialized = false
+    var renderedZoom = 17.0
+    var renderedTilt = 50.0
+    var renderedBearing = 0.0
+    var renderedPadLeft = 0.0
+    var renderedPadTop = 0.0
+    var renderedPadBottom = 0.0
+    var userGesturePausedFollow = false
+    var oneShotAnimatingUntilNanos = 0L
+    var lastAppliedCameraNonce = -1L
+    var lastAppliedBoundsNonce = -1L
+    var forceRedrawCamera = true
+    var lastCamLat = Double.NaN
+    var lastCamLon = Double.NaN
+    var lastCamZoom = Double.NaN
+    var lastCamTilt = Double.NaN
+    var lastCamBearing = 0.0
+    var lastCamPadLeft = Double.NaN
+    var lastCamPadTop = Double.NaN
+    var lastCamPadBottom = Double.NaN
 }
 
 private fun setupOdaqOverlays(style: Style, isDark: Boolean) {

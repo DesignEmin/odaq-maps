@@ -200,6 +200,7 @@ data class CameraCommand(
     val zoom: Double = 15.5,
     val tilt: Double = 45.0,
     val bearing: Double = 0.0,
+    val isContinuousFollow: Boolean = false,
     val nonce: Long = System.nanoTime()
 )
 
@@ -369,6 +370,8 @@ class OdaqViewModel(application: Application) : AndroidViewModel(application) {
     private var hasAutoCenteredOnFirstFix = false
     private var lastFixForHistory: GpsFix? = null
     private var lastNavFix: GpsFix? = null
+    private var smoothedNavZoom: Double = 17.0
+    private var smoothedNavBearing: Float? = null
     private var offRouteStrikeCount = 0
     private var lastRerouteMs = 0L
     private var lastTrafficCheckMs = 0L
@@ -476,9 +479,22 @@ class OdaqViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
-        // F20: Observe real hardware compass azimuth
+        // F20: Observe real hardware compass azimuth without causing 16Hz recomposition storms while driving
         viewModelScope.launch {
             app.compassTracker.azimuthDegrees.collect { az ->
+                if (az == null) return@collect
+                val s = _uiState.value
+                val fix = s.gpsFix
+                // While moving >= 5 km/h with valid GPS course, HeadingResolver ignores compass -> skip UI mutation
+                val usingGpsCourse = fix != null &&
+                    !fix.isCached &&
+                    (fix.speedKmh ?: 0f) >= HeadingResolver.MIN_GPS_COURSE_SPEED_KMH &&
+                    fix.bearing != null
+                if (usingGpsCourse) return@collect
+                val prev = s.compassAzimuthDeg
+                if (prev != null && kotlin.math.abs(HeadingResolver.shortestAngleDelta(prev, az)) < 2.0f) {
+                    return@collect
+                }
                 _uiState.update { it.copy(compassAzimuthDeg = az) }
             }
         }
@@ -681,12 +697,14 @@ class OdaqViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update {
                 it.copy(
                     cameraMode = nextMode,
+                    cameraBounds = null,
                     cameraCommand = CameraCommand(
                         lat = fix.lat,
                         lon = fix.lon,
-                        zoom = if (it.activeNav != null) 17.0 else 16.0,
+                        zoom = if (it.activeNav != null) smoothedNavZoom else 16.0,
                         tilt = tilt,
-                        bearing = bearing
+                        bearing = bearing,
+                        isContinuousFollow = false
                     ),
                     activeNav = it.activeNav?.copy(followCamera = true)
                 )
@@ -723,13 +741,15 @@ class OdaqViewModel(application: Application) : AndroidViewModel(application) {
             it.copy(
                 mapOrientation = nextOrientation,
                 cameraMode = nextCamMode,
+                cameraBounds = null,
                 activeNav = it.activeNav?.copy(followCamera = true),
                 cameraCommand = CameraCommand(
                     lat = targetLat,
                     lon = targetLon,
-                    zoom = if (it.activeNav != null) 17.0 else 15.6,
+                    zoom = if (it.activeNav != null) smoothedNavZoom else 15.6,
                     tilt = tilt,
-                    bearing = bearing
+                    bearing = bearing,
+                    isContinuousFollow = false
                 )
             )
         }
@@ -751,12 +771,14 @@ class OdaqViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update {
             it.copy(
                 mapLayer = next,
+                cameraBounds = null,
                 cameraCommand = CameraCommand(
                     lat = targetLat,
                     lon = targetLon,
-                    zoom = if (it.activeNav != null) 17.0 else 15.6,
+                    zoom = if (it.activeNav != null) smoothedNavZoom else 15.6,
                     tilt = if (effectiveNext == MapLayerType.VECTOR_3D) (if (it.activeNav != null) 50.0 else 42.0) else 0.0,
-                    bearing = bearing
+                    bearing = bearing,
+                    isContinuousFollow = false
                 )
             )
         }
@@ -769,6 +791,7 @@ class OdaqViewModel(application: Application) : AndroidViewModel(application) {
             it.copy(
                 cameraMode = CameraMode.ROUTE_OVERVIEW,
                 activeNav = it.activeNav?.copy(followCamera = false),
+                cameraCommand = null,
                 cameraBounds = CameraBoundsCommand(route.geometry)
             )
         }
@@ -1420,7 +1443,8 @@ class OdaqViewModel(application: Application) : AndroidViewModel(application) {
                 searchResults = if (it.showSearchPinsOnMap) it.searchResults else emptyList(),
                 isSearching = false,
                 cameraMode = CameraMode.FREE_PAN,
-                cameraCommand = CameraCommand(place.lat, place.lon, zoom = 16.2, tilt = tilt)
+                cameraBounds = null,
+                cameraCommand = CameraCommand(place.lat, place.lon, zoom = 16.2, tilt = tilt, isContinuousFollow = false)
             )
         }
     }
@@ -1618,6 +1642,7 @@ class OdaqViewModel(application: Application) : AndroidViewModel(application) {
                             loadState = RoutePreviewLoadState.Success(requestId, signature, routes, selectedIndex = 0)
                         ),
                         cameraMode = CameraMode.ROUTE_OVERVIEW,
+                        cameraCommand = null,
                         cameraBounds = if (primary.geometry.size >= 2) CameraBoundsCommand(primary.geometry) else it.cameraBounds
                     )
                 }
@@ -1716,6 +1741,8 @@ class OdaqViewModel(application: Application) : AndroidViewModel(application) {
         app.voiceNavigator.announcementGate.reset()
         offRouteStrikeCount = 0
         lastNavFix = state.gpsFix
+        smoothedNavZoom = NavigationProgressEngine.computeSmoothNavZoom(state.gpsFix?.speedKmh, null)
+        smoothedNavBearing = null
         cacheRouteCumDist(route)
 
         val initialStops = NavigationProgressEngine.bindStopsToRoute(
@@ -1748,6 +1775,7 @@ class OdaqViewModel(application: Application) : AndroidViewModel(application) {
         } else {
             0.0
         }
+        smoothedNavBearing = initialBearing.toFloat()
         val camMode = if (state.mapOrientation == MapOrientationMode.HEADING_UP) {
             CameraMode.FOLLOW_HEADING_UP
         } else {
@@ -1760,12 +1788,14 @@ class OdaqViewModel(application: Application) : AndroidViewModel(application) {
                 inspectedPlace = null,
                 sheetMode = MainSheetMode.ACTIVE_NAV,
                 cameraMode = camMode,
+                cameraBounds = null, // Prevent stale preview bounds from re-firing on HUD height change!
                 cameraCommand = CameraCommand(
                     lat = originPt.lat,
                     lon = originPt.lon,
-                    zoom = 17.0,
+                    zoom = smoothedNavZoom,
                     tilt = if (it.effectiveMapLayer == MapLayerType.VECTOR_3D) 50.0 else 0.0,
-                    bearing = initialBearing
+                    bearing = initialBearing,
+                    isContinuousFollow = false
                 )
             )
         }
@@ -1815,6 +1845,8 @@ class OdaqViewModel(application: Application) : AndroidViewModel(application) {
         }
         app.navigationSession.terminateSession(reason = "ui_stop", stopLocationCompletely = false)
         lastNavFix = null
+        smoothedNavZoom = 17.0
+        smoothedNavBearing = null
         offRouteStrikeCount = 0
         if (_uiState.value.hasLocationPermission && _uiState.value.isGpsEnabled) {
             app.locationTracker.start(
@@ -1826,6 +1858,7 @@ class OdaqViewModel(application: Application) : AndroidViewModel(application) {
             it.copy(
                 activeNav = null,
                 routePreview = RoutePreviewState(),
+                cameraBounds = null,
                 sheetMode = MainSheetMode.EXPLORE
             )
         }
@@ -1861,7 +1894,7 @@ class OdaqViewModel(application: Application) : AndroidViewModel(application) {
                 gpsSignalLost = locState == LocationState.WEAK_OR_STALE,
                 locationState = locState,
                 cameraCommand = if (shouldAutoCenter) {
-                    CameraCommand(fix.lat, fix.lon, zoom = 15.6, tilt = exploreTilt, bearing = 0.0)
+                    CameraCommand(fix.lat, fix.lon, zoom = 15.6, tilt = exploreTilt, bearing = 0.0, isContinuousFollow = false)
                 } else it.cameraCommand
             )
         }
@@ -2003,31 +2036,37 @@ class OdaqViewModel(application: Application) : AndroidViewModel(application) {
             traveledMeters = tick.traveledMeters
         )
 
-        // F20: Camera follow strictly obeys CameraMode & MapOrientationMode (NEVER overrides NORTH_UP!)
+        // F20: Smooth continuous camera follow (low-pass zoom & bearing, frame-synced in OdaqMapCanvas)
         val camCmd = if (updatedNav.followCamera &&
             (_uiState.value.cameraMode == CameraMode.FOLLOW_NORTH_UP || _uiState.value.cameraMode == CameraMode.FOLLOW_HEADING_UP)
         ) {
-            val speed = tick.currentSpeedKmh ?: 0
-            val zoom = when {
-                speed > 90 -> 15.6
-                speed > 55 -> 16.4
-                else -> 17.0
-            }
+            smoothedNavZoom = NavigationProgressEngine.computeSmoothNavZoom(
+                speedKmh = fix.speedKmh,
+                previousZoom = smoothedNavZoom
+            )
             val tilt = if (_uiState.value.effectiveMapLayer == MapLayerType.VECTOR_3D) 50.0 else 0.0
-            val heading = HeadingResolver.resolveHeading(fix, _uiState.value.compassAzimuthDeg)
-            val bearing = resolveCameraBearing(_uiState.value.mapOrientation, heading)
+            val rawHeading = HeadingResolver.resolveHeading(fix, _uiState.value.compassAzimuthDeg)
+            val smoothHeading = if (rawHeading != null) {
+                HeadingResolver.smoothAzimuth(smoothedNavBearing, rawHeading, alpha = 0.30f, deadbandDeg = 1.0f)
+                    .also { smoothedNavBearing = it }
+            } else {
+                smoothedNavBearing
+            }
+            val bearing = resolveCameraBearing(_uiState.value.mapOrientation, smoothHeading)
             CameraCommand(
                 lat = fix.lat,
                 lon = fix.lon,
-                zoom = zoom,
+                zoom = smoothedNavZoom,
                 tilt = tilt,
-                bearing = bearing
+                bearing = bearing,
+                isContinuousFollow = true
             )
         } else null
 
         _uiState.update {
             it.copy(
                 activeNav = updatedNav,
+                cameraBounds = if (camCmd != null) null else it.cameraBounds,
                 cameraCommand = camCmd ?: it.cameraCommand
             )
         }

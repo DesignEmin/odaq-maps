@@ -266,4 +266,28 @@ object NavigationProgressEngine {
             }
         }
     }
+
+    /**
+     * Smooth continuous navigation zoom curve with low-pass EMA + per-tick clamp.
+     * Prevents abrupt zoom jumps across speed thresholds (e.g. 55 or 90 km/h) or null speed fixes.
+     */
+    fun computeSmoothNavZoom(
+        speedKmh: Float?,
+        previousZoom: Double?,
+        alpha: Double = 0.14,
+        maxStepPerTick: Double = 0.08
+    ): Double {
+        if (speedKmh == null || !speedKmh.isFinite() || speedKmh < 0f) {
+            return (previousZoom ?: 17.0).coerceIn(15.6, 17.3)
+        }
+        val clampedSpeed = speedKmh.toDouble().coerceIn(25.0, 120.0)
+        // Continuous curve: <= 25 km/h -> 17.2, >= 120 km/h -> 15.7
+        val targetZoom = 17.2 - ((clampedSpeed - 25.0) / (120.0 - 25.0)) * 1.5
+        if (previousZoom == null || !previousZoom.isFinite()) {
+            return targetZoom
+        }
+        val ema = previousZoom + (targetZoom - previousZoom) * alpha
+        val delta = (ema - previousZoom).coerceIn(-maxStepPerTick, maxStepPerTick)
+        return (previousZoom + delta).coerceIn(15.6, 17.3)
+    }
 }

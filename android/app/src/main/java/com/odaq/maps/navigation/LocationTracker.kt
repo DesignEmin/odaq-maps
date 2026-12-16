@@ -76,17 +76,22 @@ object LocationQualityEvaluator {
         if (timeDeltaMs < -2_000L) return false
 
         val accDelta = candidate.accuracyMeters - current.accuracyMeters
-        val isMoreAccurate = accDelta < -3f
+        val isMoreAccurate = accDelta < -5f
         val isSignificantlyLessAccurate = accDelta > 25f
         val sameProvider = candidate.provider.equals(current.provider, ignoreCase = true)
-        val higherProvider = providerRank(candidate.provider) > providerRank(current.provider)
+        val candRank = providerRank(candidate.provider)
+        val currRank = providerRank(current.provider)
+        val higherProvider = candRank > currRank
+        val lowerProvider = candRank < currRank
 
         return when {
-            isMoreAccurate -> true
+            // Prevent GPS <-> Fused/Network ping-pong jitter while GPS is fresh (< 3.5s)
+            lowerProvider && timeDeltaMs < 3_500L && !isMoreAccurate -> false
+            isMoreAccurate && timeDeltaMs >= -500L -> true
             timeDeltaMs >= 0L && sameProvider -> true
             timeDeltaMs >= 0L && higherProvider && !isSignificantlyLessAccurate -> true
-            // Do not let a coarse network fix clobber a fresh accurate GPS fix
-            timeDeltaMs >= 0L && !isSignificantlyLessAccurate && candidate.accuracyMeters <= current.accuracyMeters * 1.35f -> true
+            // Fallback to lower-rank provider once higher-rank provider is >= 3.5s quiet
+            timeDeltaMs >= 3_500L && !isSignificantlyLessAccurate -> true
             else -> false
         }
     }
@@ -200,13 +205,13 @@ class LocationTracker(context: Context) {
         // F16: Keep active navigation responsive even in battery saver
         val minTimeMs = when {
             highFrequencyNav && batterySaver -> 1500L
-            highFrequencyNav -> 1000L
+            highFrequencyNav -> 500L
             batterySaver -> 5000L
             else -> 2000L
         }
         val minDistM = when {
             highFrequencyNav && batterySaver -> 3f
-            highFrequencyNav -> 1f
+            highFrequencyNav -> 0f
             batterySaver -> 15f
             else -> 2f
         }

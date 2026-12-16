@@ -744,6 +744,40 @@ class AuditF01ToF23RegressionTest {
         assertNotEquals(OdaqStrings.of(AppLanguage.TURKISH).clearAllData, OdaqStrings.of(AppLanguage.ENGLISH).clearAllData)
     }
 
+    @Test
+    fun smoothNavZoomAndProviderAntiPingPongPreventJitterAndZoomJumps() {
+        // 1. Speed fluctuating around 55 km/h & 90 km/h + null speed must NEVER produce abrupt zoom jumps
+        var zoom = NavigationProgressEngine.computeSmoothNavZoom(54f, null)
+        val speeds = listOf<Float?>(56f, 54f, 57f, null, 89f, 92f, 88f, null, 110f, 30f)
+        for (sp in speeds) {
+            val next = NavigationProgressEngine.computeSmoothNavZoom(sp, zoom)
+            assertTrue(
+                "Zoom delta too abrupt ($zoom -> $next for speed=$sp)",
+                kotlin.math.abs(next - zoom) <= 0.081
+            )
+            if (sp == null) {
+                assertEquals("Null speed must hold previous zoom instead of snapping", zoom, next, 1e-6)
+            }
+            zoom = next
+        }
+
+        // 2. Fresh GPS fix must NOT be overwritten by a slightly newer lower-ranked Fused fix (< 3.5s)
+        val t0 = 500_000_000_000L
+        val freshGps = GpsFix(39.920, 32.854, 40f, 90f, 6f, 1000L, t0, "gps", isCached = false)
+        val fused200msLater = GpsFix(39.9201, 32.8541, 39f, 89f, 7f, 1200L, t0 + 200_000_000L, "fused", isCached = false)
+        assertFalse(
+            "Lower-rank fused fix 200ms later must not ping-pong over fresh GPS",
+            LocationQualityEvaluator.isBetterFix(fused200msLater, freshGps)
+        )
+
+        // 3. Once GPS is quiet for > 3.5s, Fused fallback MUST take over cleanly
+        val fusedAfterGap = GpsFix(39.921, 32.855, 40f, 90f, 12f, 5000L, t0 + 4_000_000_000L, "fused", isCached = false)
+        assertTrue(
+            "Fused fallback should take over if GPS goes silent for 4s",
+            LocationQualityEvaluator.isBetterFix(fusedAfterGap, freshGps)
+        )
+    }
+
     // --- Helper ---
 
     private fun sampleStraightRoute(distanceMeters: Double, durationSeconds: Double): NavigationRoute {

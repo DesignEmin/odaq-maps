@@ -57,6 +57,7 @@ import org.maplibre.geojson.LineString
 import org.maplibre.geojson.Point
 
 private const val SRC_ALT_ROUTES = "odaq-alt-routes-src"
+private const val SRC_PASSED_ROUTE = "odaq-passed-route-src"
 private const val SRC_ACTIVE_ROUTE = "odaq-active-route-src"
 private const val SRC_TRAFFIC_SEGS = "odaq-traffic-segs-src"
 private const val SRC_INCIDENTS = "odaq-incidents-src"
@@ -67,6 +68,7 @@ private const val SRC_TOMTOM_TRAFFIC = "odaq-tomtom-traffic-src"
 
 private const val LYR_TOMTOM_TRAFFIC = "odaq-tomtom-traffic-lyr"
 private const val LYR_ALT_ROUTES = "odaq-alt-routes-lyr"
+private const val LYR_PASSED_ROUTE = "odaq-passed-route-lyr"
 private const val LYR_ROUTE_CASING = "odaq-route-casing-lyr"
 private const val LYR_ROUTE_MAIN = "odaq-route-main-lyr"
 private const val LYR_TRAFFIC_MOD = "odaq-traffic-mod-lyr"
@@ -94,6 +96,8 @@ fun OdaqMapCanvas(
     selectedPlace: PlaceResult?,
     searchPins: List<PlaceResult> = emptyList(),
     gpsFix: GpsFix?,
+    displayPuckPoint: GeoPoint? = null,
+    passedRouteShapeIndex: Int = 0,
     userHeadingDeg: Float? = null,
     isLocationReliable: Boolean = true,
     showTrafficOverlay: Boolean = true,
@@ -193,8 +197,17 @@ fun OdaqMapCanvas(
         updateTrafficTileOverlay(style, if (showTrafficOverlay) trafficTileUrl else null)
     }
 
-    // Effect 2: Routes, congestion segments & incidents (NEVER re-runs on GPS/compass ticks!)
-    LaunchedEffect(mapInstance, styleReadyNonce, routes, selectedRouteIndex, showTrafficOverlay, incidents) {
+    // Effect 2: Routes, passed-route trimming, congestion segments & incidents
+    LaunchedEffect(
+        mapInstance,
+        styleReadyNonce,
+        routes,
+        selectedRouteIndex,
+        showTrafficOverlay,
+        incidents,
+        isNavigating,
+        passedRouteShapeIndex
+    ) {
         val map = mapInstance ?: return@LaunchedEffect
         val style = map.style ?: return@LaunchedEffect
         if (!style.isFullyLoaded) return@LaunchedEffect
@@ -209,21 +222,37 @@ fun OdaqMapCanvas(
             ?.setGeoJson(FeatureCollection.fromFeatures(altFeatures))
 
         val activeRoute = routes.getOrNull(selectedRouteIndex)
-        val activeFeatures = if (activeRoute != null && activeRoute.geometry.size >= 2) {
-            listOf(
-                Feature.fromGeometry(
-                    LineString.fromLngLats(activeRoute.geometry.map { Point.fromLngLat(it.lon, it.lat) })
+        val passedFeatures = ArrayList<Feature>()
+        val activeFeatures = ArrayList<Feature>()
+        if (activeRoute != null && activeRoute.geometry.size >= 2) {
+            val geom = activeRoute.geometry
+            val splitIdx = if (isNavigating) passedRouteShapeIndex.coerceIn(0, geom.lastIndex - 1) else 0
+            if (isNavigating && splitIdx > 0) {
+                val passedPts = geom.subList(0, splitIdx + 1).map { Point.fromLngLat(it.lon, it.lat) }
+                if (passedPts.size >= 2) {
+                    passedFeatures.add(Feature.fromGeometry(LineString.fromLngLats(passedPts)))
+                }
+                val remainingPts = geom.subList(splitIdx, geom.size).map { Point.fromLngLat(it.lon, it.lat) }
+                if (remainingPts.size >= 2) {
+                    activeFeatures.add(Feature.fromGeometry(LineString.fromLngLats(remainingPts)))
+                }
+            } else {
+                activeFeatures.add(
+                    Feature.fromGeometry(LineString.fromLngLats(geom.map { Point.fromLngLat(it.lon, it.lat) }))
                 )
-            )
-        } else emptyList()
+            }
+        }
+        style.getSourceAs<GeoJsonSource>(SRC_PASSED_ROUTE)
+            ?.setGeoJson(FeatureCollection.fromFeatures(passedFeatures))
         style.getSourceAs<GeoJsonSource>(SRC_ACTIVE_ROUTE)
             ?.setGeoJson(FeatureCollection.fromFeatures(activeFeatures))
 
         val trafficSegFeatures = ArrayList<Feature>()
         if (showTrafficOverlay && activeRoute != null) {
+            val minSegIdx = if (isNavigating) passedRouteShapeIndex.coerceIn(0, activeRoute.geometry.lastIndex) else 0
             for (seg in activeRoute.trafficSegments) {
                 if (seg.severity == TrafficSeverity.MODERATE || seg.severity == TrafficSeverity.HEAVY || seg.severity == TrafficSeverity.CLOSED) {
-                    val start = seg.startIndex.coerceIn(0, activeRoute.geometry.lastIndex)
+                    val start = seg.startIndex.coerceIn(minSegIdx, activeRoute.geometry.lastIndex)
                     val end = seg.endIndex.coerceIn(start, activeRoute.geometry.lastIndex)
                     if (end > start) {
                         val pts = activeRoute.geometry.subList(start, end + 1)
@@ -275,51 +304,51 @@ fun OdaqMapCanvas(
             ?.setGeoJson(FeatureCollection.fromFeatures(pinFeatures))
     }
 
-    // Feed new GPS fixes into the continuous glide interpolator (zero teleportation!)
-    LaunchedEffect(gpsFix) {
-        val fix = gpsFix
-        if (fix == null) {
+    // Feed road-locked display point (during nav) or raw GPS into the continuous glide interpolator
+    val targetPuckPoint = displayPuckPoint ?: gpsFix?.let { GeoPoint(it.lat, it.lon) }
+    LaunchedEffect(targetPuckPoint) {
+        val pt = targetPuckPoint
+        if (pt == null) {
             motion.initialized = false
             motion.forceRedrawPuck = true
             return@LaunchedEffect
         }
         val now = System.nanoTime()
         if (!motion.initialized) {
-            motion.fromLat = fix.lat
-            motion.fromLon = fix.lon
-            motion.toLat = fix.lat
-            motion.toLon = fix.lon
-            motion.renderedLat = fix.lat
-            motion.renderedLon = fix.lon
+            motion.fromLat = pt.lat
+            motion.fromLon = pt.lon
+            motion.toLat = pt.lat
+            motion.toLon = pt.lon
+            motion.renderedLat = pt.lat
+            motion.renderedLon = pt.lon
             motion.glideStartNanos = now
             motion.glideDurationNanos = 1_000_000_000L
             motion.lastFixReceivedNanos = now
             motion.initialized = true
             motion.forceRedrawPuck = true
         } else {
-            val jumpMeters = GeoMath.distanceMeters(motion.renderedLat, motion.renderedLon, fix.lat, fix.lon)
+            val jumpMeters = GeoMath.distanceMeters(motion.renderedLat, motion.renderedLon, pt.lat, pt.lon)
             if (jumpMeters > 250.0) {
-                motion.fromLat = fix.lat
-                motion.fromLon = fix.lon
-                motion.toLat = fix.lat
-                motion.toLon = fix.lon
-                motion.renderedLat = fix.lat
-                motion.renderedLon = fix.lon
+                motion.fromLat = pt.lat
+                motion.fromLon = pt.lon
+                motion.toLat = pt.lat
+                motion.toLon = pt.lon
+                motion.renderedLat = pt.lat
+                motion.renderedLon = pt.lon
                 motion.glideStartNanos = now
                 motion.glideDurationNanos = 1_000_000_000L
                 motion.forceRedrawPuck = true
             } else if (jumpMeters >= 0.15) {
                 val measuredInterval = now - motion.lastFixReceivedNanos
                 val durationNanos = if (measuredInterval in 250_000_000L..2_500_000_000L) {
-                    // Match measured GNSS cadence slightly padded by 8% so movement never hits a dead stop between fixes
                     (measuredInterval * 1.08).toLong().coerceIn(520_000_000L, 1_400_000_000L)
                 } else {
                     1_000_000_000L
                 }
                 motion.fromLat = motion.renderedLat
                 motion.fromLon = motion.renderedLon
-                motion.toLat = fix.lat
-                motion.toLon = fix.lon
+                motion.toLat = pt.lat
+                motion.toLon = pt.lon
                 motion.glideStartNanos = now
                 motion.glideDurationNanos = durationNanos
             }
@@ -332,6 +361,17 @@ fun OdaqMapCanvas(
         motion.targetHeadingDeg = userHeadingDeg
     }
 
+    // Helper computing Google Maps lower-third (~74% down open viewport) driver anchor padding
+    fun computeNavAnchorTopPad(density: Float): Double {
+        if (!currentIsNavigating) return currentTopPaddingPx.toDouble()
+        val viewH = mapView.height.takeIf { it > 0 } ?: context.resources.displayMetrics.heightPixels
+        val topCard = currentTopPaddingPx.coerceAtLeast((110 * density).toInt())
+        val bottomCard = currentBottomPaddingPx.coerceAtLeast((90 * density).toInt())
+        val usableH = (viewH - topCard - bottomCard).coerceAtLeast((180 * density).toInt())
+        // MapLibre centers target at (viewH + padTop - padBottom)/2 -> topCard + 0.48*usableH puts arrow at ~74% down!
+        return (topCard + usableH * 0.48).coerceAtMost(viewH - bottomCard - 64.0 * density)
+    }
+
     // One-shot camera commands (Recenter, Place Tap, 2D/3D, Start Nav) — strictly nonce-guarded!
     LaunchedEffect(mapInstance, cameraCommand?.nonce) {
         val map = mapInstance ?: return@LaunchedEffect
@@ -341,11 +381,7 @@ fun OdaqMapCanvas(
         motion.userGesturePausedFollow = false
 
         val density = context.resources.displayMetrics.density
-        val targetPadTop = if (currentIsNavigating) {
-            (currentTopPaddingPx.coerceAtLeast((150 * density).toInt()) + (80 * density).toInt()).toDouble()
-        } else {
-            currentTopPaddingPx.toDouble()
-        }
+        val targetPadTop = computeNavAnchorTopPad(density)
         val targetPadBottom = currentBottomPaddingPx.toDouble()
         val targetPadLeft = currentLeftPaddingPx.toDouble()
 
@@ -365,7 +401,7 @@ fun OdaqMapCanvas(
             motion.renderedPadTop = targetPadTop
             motion.renderedPadBottom = targetPadBottom
             motion.followInitialized = true
-            // Let the one-shot animation complete before frame-locked follow takes over
+            motion.forceRedrawCamera = true
             motion.oneShotAnimatingUntilNanos = System.nanoTime() + 540_000_000L
         }
     }
@@ -424,7 +460,7 @@ fun OdaqMapCanvas(
                     return@withFrameNanos
                 }
 
-                // 1. Linear inter-fix glide (continuous velocity between 1Hz fixes -> zero stop-start stutter!)
+                // 1. Linear inter-fix glide (continuous velocity between fixes -> zero stop-start stutter!)
                 val prevLat = motion.renderedLat
                 val prevLon = motion.renderedLon
                 val progress = ((frameNanos - motion.glideStartNanos).toDouble() /
@@ -491,7 +527,7 @@ fun OdaqMapCanvas(
                     !motion.userGesturePausedFollow &&
                     frameNanos >= motion.oneShotAnimatingUntilNanos
                 ) {
-                    val targetPadTop = (currentTopPaddingPx.coerceAtLeast((150 * density).toInt()) + (80 * density).toInt()).toDouble()
+                    val targetPadTop = computeNavAnchorTopPad(density)
                     val targetPadBottom = currentBottomPaddingPx.toDouble()
                     val targetPadLeft = currentLeftPaddingPx.toDouble()
 
@@ -570,7 +606,7 @@ fun OdaqMapCanvas(
                 map.cameraPosition = CameraPosition.Builder()
                     .target(LatLng(39.92077, 32.85411))
                     .zoom(12.2)
-                    .tilt(if (mapLayer == MapLayerType.VECTOR_3D) 42.0 else 0.0)
+                    .tilt(0.0)
                     .build()
 
                 map.addOnMapClickListener { latLng ->
@@ -682,6 +718,7 @@ private fun setupOdaqOverlays(style: Style, isDark: Boolean) {
     style.addImage(IMG_SEARCH_PIN, createSearchResultPinBitmap())
 
     style.addSource(GeoJsonSource(SRC_ALT_ROUTES))
+    style.addSource(GeoJsonSource(SRC_PASSED_ROUTE))
     style.addSource(GeoJsonSource(SRC_ACTIVE_ROUTE))
     style.addSource(GeoJsonSource(SRC_TRAFFIC_SEGS))
     style.addSource(GeoJsonSource(SRC_INCIDENTS))
@@ -696,6 +733,19 @@ private fun setupOdaqOverlays(style: Style, isDark: Boolean) {
                 Expression.interpolate(Expression.linear(), Expression.zoom(), Expression.stop(10, 4.5f), Expression.stop(16, 7.5f))
             ),
             PropertyFactory.lineOpacity(0.76f),
+            PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+            PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND)
+        )
+    )
+
+    // Google Maps passed-route muted gray line behind the navigation arrow
+    style.addLayer(
+        LineLayer(LYR_PASSED_ROUTE, SRC_PASSED_ROUTE).withProperties(
+            PropertyFactory.lineColor(if (isDark) "#5E6D82" else "#94A3B8"),
+            PropertyFactory.lineWidth(
+                Expression.interpolate(Expression.linear(), Expression.zoom(), Expression.stop(10, 4.8f), Expression.stop(16, 8.2f))
+            ),
+            PropertyFactory.lineOpacity(0.45f),
             PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
             PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND)
         )

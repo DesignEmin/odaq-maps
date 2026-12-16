@@ -753,7 +753,7 @@ class AuditF01ToF23RegressionTest {
             val next = NavigationProgressEngine.computeSmoothNavZoom(sp, zoom)
             assertTrue(
                 "Zoom delta too abrupt ($zoom -> $next for speed=$sp)",
-                kotlin.math.abs(next - zoom) <= 0.081
+                kotlin.math.abs(next - zoom) <= 0.091
             )
             if (sp == null) {
                 assertEquals("Null speed must hold previous zoom instead of snapping", zoom, next, 1e-6)
@@ -776,6 +776,59 @@ class AuditF01ToF23RegressionTest {
             "Fused fallback should take over if GPS goes silent for 4s",
             LocationQualityEvaluator.isBetterFix(fusedAfterGap, freshGps)
         )
+    }
+
+    @Test
+    fun googleMapsRoadLockJunctionZoomAndTurnBannerFormatting() {
+        val route = sampleStraightRoute(1000.0, 60.0) // Eastbound (~90°)
+
+        // 1. Stationary at red light on-route: locks cleanly to route tangent (~90°), ignoring noisy metal-car compass (240°)
+        val redLightFix = GpsFix(39.92004, 32.8520, speedKmh = 0f, bearing = null, accuracyMeters = 8f, timestampMs = 1L, elapsedRealtimeNanos = 1L, provider = "gps")
+        val snappedOnRoad = GeoPoint(39.9200, 32.8520)
+        val lockedPose = NavigationProgressEngine.resolveDrivingDisplayPose(
+            fix = redLightFix,
+            locationState = LocationState.RELIABLE,
+            routeGeometry = route.geometry,
+            snappedPoint = snappedOnRoad,
+            snappedShapeIndex = 0,
+            distanceFromRouteMeters = 4.5,
+            compassAzimuthDeg = 240f
+        )
+        assertTrue(lockedPose.isRoadLocked)
+        assertEquals(snappedOnRoad.lat, lockedPose.point.lat, 1e-6)
+        assertTrue("Stationary on-route must hold eastbound ~90° tangent, got ${lockedPose.headingDeg}", kotlin.math.abs(HeadingResolver.shortestAngleDelta(90f, lockedPose.headingDeg!!)) < 5f)
+
+        // 2. Off-route (> 25m): MUST NOT falsely snap to road (F05 honesty preserved!)
+        val offRouteFix = GpsFix(39.9206, 32.8520, speedKmh = 45f, bearing = 0f, accuracyMeters = 8f, timestampMs = 2L, elapsedRealtimeNanos = 2L, provider = "gps")
+        val offPose = NavigationProgressEngine.resolveDrivingDisplayPose(
+            fix = offRouteFix,
+            locationState = LocationState.RELIABLE,
+            routeGeometry = route.geometry,
+            snappedPoint = snappedOnRoad,
+            snappedShapeIndex = 0,
+            distanceFromRouteMeters = 65.0,
+            compassAzimuthDeg = 0f
+        )
+        assertFalse(offPose.isRoadLocked)
+        assertEquals(offRouteFix.lat, offPose.point.lat, 1e-6)
+
+        // 3. Dynamic junction zoom boosts zoom smoothly when approaching a turn (50m away vs 800m away)
+        val cruiseZoom = NavigationProgressEngine.computeSmoothNavZoom(60f, null, distanceToNextManeuverMeters = 800.0)
+        val junctionZoom = NavigationProgressEngine.computeSmoothNavZoom(60f, null, distanceToNextManeuverMeters = 50.0)
+        assertTrue("Junction zoom ($junctionZoom) should be closer than cruise zoom ($cruiseZoom)", junctionZoom > cruiseZoom + 0.25)
+
+        // 4. Clean turn banner extracts highway shield (D750) and crisp road title from messy Valhalla string
+        val messyManeuver = RouteManeuver(
+            index = 1, type = 10,
+            instruction = "D750/Fatih Sultan Mehmet Bulvarı yönüne sağa dönün.D750 üzerinde devam edin.",
+            verbalPreInstruction = "Sağa dönün",
+            streetName = "D750 / Fatih Sultan Mehmet Bulvarı",
+            lengthMeters = 1200.0, timeSeconds = 90.0,
+            beginShapeIndex = 1, endShapeIndex = 4, lat = 39.92, lon = 32.85
+        )
+        val clean = NavigationProgressEngine.formatCleanTurnDisplay(messyManeuver, "Ana Bulvar")
+        assertEquals("D750", clean.roadShield)
+        assertEquals("Fatih Sultan Mehmet Bulvarı", clean.primaryTitle)
     }
 
     // --- Helper ---

@@ -42,6 +42,7 @@
             android:exported="true"
             android:launchMode="singleTop"
             android:resizeableActivity="true"
+            android:supportsPictureInPicture="true"
             android:theme="@style/Theme.OdaqMaps.Splash"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>

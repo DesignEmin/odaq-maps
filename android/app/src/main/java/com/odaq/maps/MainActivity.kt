@@ -1,17 +1,20 @@
 package com.odaq.maps
 
 import android.Manifest
+import android.app.PictureInPictureParams
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Color as AndroidColor
 import android.location.LocationManager
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.speech.RecognizerIntent
+import android.util.Rational
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -19,6 +22,9 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.core.location.LocationManagerCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
@@ -41,6 +47,7 @@ class MainActivity : ComponentActivity() {
 
     private val viewModel: OdaqViewModel by viewModels()
     private var hasAutoPromptedLocation = false
+    private var isInPipMode by mutableStateOf(false)
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -98,7 +105,7 @@ class MainActivity : ComponentActivity() {
         )
         configureFullScreenCutoutAndRefreshRate(batterySaver = viewModel.uiState.value.batterySaverEnabled)
 
-        // F16 / F21: Tie FLAG_KEEP_SCREEN_ON and display refresh rate to active navigation & battery saver
+        // F16 / F21 + Google Maps PiP: Tie FLAG_KEEP_SCREEN_ON, refresh rate & auto-PiP to active navigation
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.uiState
@@ -111,6 +118,7 @@ class MainActivity : ComponentActivity() {
                             window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                         }
                         configureFullScreenCutoutAndRefreshRate(batterySaver)
+                        updateAutoPipParams(isActiveNav)
                     }
             }
         }
@@ -124,11 +132,50 @@ class MainActivity : ComponentActivity() {
         setContent {
             OdaqMapsScreen(
                 viewModel = viewModel,
+                isInPipMode = isInPipMode,
                 onVoiceSearchRequest = { launchVoiceSearch() },
                 onRequestLocationPermission = { launchLocationPermissionPrompt() },
                 onOpenLocationSettings = { openLocationSettings() },
                 onInstallTtsData = { openTtsInstallSettings() }
             )
+        }
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.S &&
+            viewModel.uiState.value.activeNav != null &&
+            packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+        ) {
+            runCatching {
+                enterPictureInPictureMode(buildPipParams(autoEnter = false))
+            }
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        isInPipMode = isInPictureInPictureMode
+    }
+
+    private fun buildPipParams(autoEnter: Boolean): PictureInPictureParams {
+        val builder = PictureInPictureParams.Builder()
+            .setAspectRatio(Rational(9, 14))
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            builder.setAutoEnterEnabled(autoEnter)
+            builder.setSeamlessResizeEnabled(true)
+        }
+        return builder.build()
+    }
+
+    private fun updateAutoPipParams(isActiveNav: Boolean) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+        ) {
+            runCatching {
+                setPictureInPictureParams(buildPipParams(autoEnter = isActiveNav))
+            }
         }
     }
 

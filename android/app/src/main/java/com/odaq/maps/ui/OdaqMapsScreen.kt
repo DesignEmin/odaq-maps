@@ -111,6 +111,7 @@ import com.odaq.maps.util.OdaqStrings
 @Composable
 fun OdaqMapsScreen(
     viewModel: OdaqViewModel,
+    isInPipMode: Boolean = false,
     onVoiceSearchRequest: () -> Unit,
     onRequestLocationPermission: () -> Unit = {},
     onOpenLocationSettings: () -> Unit = {},
@@ -249,6 +250,8 @@ fun OdaqMapsScreen(
                 selectedPlace = state.selectedPlace,
                 searchPins = activeSearchPins,
                 gpsFix = state.gpsFix,
+                displayPuckPoint = state.resolvedDisplayPuckPoint,
+                passedRouteShapeIndex = if (isActiveNav) (state.activeNav?.lastShapeIndex ?: 0) else 0,
                 userHeadingDeg = state.resolvedUserHeadingDeg,
                 isLocationReliable = state.locationState == LocationState.RELIABLE,
                 showTrafficOverlay = state.trafficOverlayEnabled,
@@ -257,9 +260,9 @@ fun OdaqMapsScreen(
                 trafficTileUrl = viewModel.getTrafficFlowTileUrl(),
                 cameraCommand = state.cameraCommand,
                 cameraBounds = state.cameraBounds,
-                topPaddingPx = effectiveTopPadPx,
-                bottomPaddingPx = effectiveBottomPadPx,
-                leftPaddingPx = effectiveLeftPadPx,
+                topPaddingPx = if (isInPipMode) (44 * density).toInt() else effectiveTopPadPx,
+                bottomPaddingPx = if (isInPipMode) (12 * density).toInt() else effectiveBottomPadPx,
+                leftPaddingPx = if (isInPipMode) 0 else effectiveLeftPadPx,
                 onMapLongPress = { lat, lon ->
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     viewModel.onMapLongPress(lat, lon)
@@ -299,6 +302,7 @@ fun OdaqMapsScreen(
                     isDark = isDark,
                     language = state.language,
                     isWideScreen = isWideScreen,
+                    isInPipMode = isInPipMode,
                     onHudHeightsMeasured = { topPx, bottomPx ->
                         navTopPadPx = topPx
                         navBottomPadPx = bottomPx

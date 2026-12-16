@@ -1,12 +1,12 @@
 {
-  "versionCode": 30400,
-  "versionName": "3.4.0",
-  "apkUrl": "https://github.com/DesignEmin/odaq-maps/releases/download/v3.4.0/ODAQ-Maps-v3.4.0-release.apk",
-  "sizeBytes": 53005490,
+  "versionCode": 30500,
+  "versionName": "3.5.0",
+  "apkUrl": "https://github.com/DesignEmin/odaq-maps/releases/download/v3.5.0/ODAQ-Maps-v3.5.0-release.apk",
+  "sizeBytes": 53021867,
   "sizeLabel": "50.6 MB",
-  "sha256": "5159addee5d5b2df14e200d3d6ec16ec921cf58e920a6095f1b04079f0ac62a3",
+  "sha256": "ba7a260f9fe75f93f5c45cac5ee7727a63e4650f4e562207c21519f8fe3dd6ec",
   "releaseDate": "2026-12-16",
   "minAndroidSdk": 26,
-  "releaseNotesTr": "v3.4.0 Birebir Google Maps Sürüş Deneyimi & PiP: Navigasyon artık her zaman Yön Yukarı (HEADING_UP) + 56° 3B sürüş açısıyla açılır ve gideceğiniz yol her zaman ekranın tepesine doğru dümdüz uzanır; alt üçte bir kamera yerleşimi (%74), Akıllı Yola Kilitlenme (Smart Road-Lock), geçilen yolun soluk griye dönmesi, dönüşe 200 m kala dinamik kavşak yakınlaştırması, yol rozetli (D750 vb.) sade üst dönüş kartı, sağ kenar Google Maps kontrol sütunu, haritayı kaydırınca altta Yeniden Ortala hap butonu ve Home’a basınca küçük yüzen pencere (Picture-in-Picture) modu eklendi.",
-  "releaseNotesEn": "v3.4.0 Pure Google Maps Driving Parity & PiP: Active navigation now always launches in HEADING_UP + 56° 3D driver perspective with the road ahead pointing straight up; added lower-third (74%) camera anchor, Smart Road-Lock with stationary red-light heading hold, passed-route gray trimming, dynamic junction zoom-in within 200m of turns, highway-shielded crisp top turn card, Google Maps right-edge control stack, prominent bottom-left Re-center pill, compact 2-line ETA bar, and Android Picture-in-Picture (PiP) floating driving mode."
+  "releaseNotesTr": "v3.5.0 Otobüs / Toplu Taşıma (GTFS) & Rota Önizleme Kamera Düzeltmesi: Yol Tarifi ekranına gerçek Otobüs / Metro / Tramvay / Banliyö seçeneği (Transitous MOTIS GTFS ile Ankara EGO/Metro, İstanbul İETT/Metro, İzmir ESHOT/Metro hat numaraları, biniş-iniş durakları, yerel saatler ve aktarma detayları) eklendi; aktif navigasyondan kalan eski kamera padding/eğim/yönü nedeniyle rota önizlemesinde haritanın yanlış bölgeye kayması hatası tamamen giderildi.",
+  "releaseNotesEn": "v3.5.0 Public Transit / Bus (GTFS) & Route Preview Camera Fix: Added real Bus / Metro / Tram / Rail public transit routing via Transitous (MOTIS GTFS) with line badges, boarding/alighting stop names, local departure-arrival times, transfer counts, and walk steps; fixed the route preview camera bounds framing bug where lingering navigation padding/tilt could shift the map away from the calculated route."
 }

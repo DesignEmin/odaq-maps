@@ -1,12 +1,12 @@
 {
-  "versionCode": 30300,
-  "versionName": "3.3.0",
-  "apkUrl": "https://github.com/DesignEmin/odaq-maps/releases/download/v3.3.0/ODAQ-Maps-v3.3.0-release.apk",
-  "sizeBytes": 53005459,
+  "versionCode": 30301,
+  "versionName": "3.3.1",
+  "apkUrl": "https://github.com/DesignEmin/odaq-maps/releases/download/v3.3.1/ODAQ-Maps-v3.3.1-release.apk",
+  "sizeBytes": 53005478,
   "sizeLabel": "50.6 MB",
-  "sha256": "d5dcf94bf405cd81f09cc11c1b79327682b8245169e2ac967c9ca8e31a802731",
-  "releaseDate": "2026-12-15",
+  "sha256": "e14521e77284146dca02adafd7b28eddff580aa81830b8aef1d3f9a43be178f7",
+  "releaseDate": "2026-12-16",
   "minAndroidSdk": 26,
-  "releaseNotesTr": "v3.3.0 Kapsamlı Güvenilirlik, Navigasyon ve Gizlilik Güncellemesi (F01–F23): Gerçek şerit ve hız sınırı verisi (sahte tahminler kaldırıldı), aktif hedef ve ziyaret edilen durak koruması, yarışan rota/arama isteklerinin iptali, GPS tazelik/doğruluk değerlendirmesi, kararlı dur-kalk ETA ve yol üzerinden manevra mesafesi, doğrulanmış atomik çevrim dışı indirme ve dönüş kısıtlı/tek yönlü çevrim dışı rota motoru, bağımsız trafik görünümü/rota tercihi, çakışmasız Ev/İş/Park+Favori ve tam favori rota kayıtları (kayıpsız Room v1→v2 migrasyonu), manuel park konumu desteği, doğrulanmış geçmiş temizleme ve tam sıfırlama, Türkçe harf normalleştirmeli aşamalı arama, ileri rota koridorlu durak arama, saat dilimli OSM çalışma saatleri, gerçek pusula/kamera yönetimi, ses odağı ve arka plan devamlılığı, tek akışlı SHA-256 doğrulamalı güncelleyici ve açık opt-in gizlilik kontrolleri.",
-  "releaseNotesEn": "v3.3.0 Comprehensive Reliability, Navigation & Privacy Release (F01–F23): Real provider lane & posted speed limits only, protected active destination and visited waypoint tracking, cancelled racing route/search requests, GPS freshness & accuracy quality evaluation, stable stop-and-go ETA and along-route maneuver distances, verified atomic offline downloads and turn-restricted/one-way offline routing, independent traffic overlay vs traffic routing, lossless Room v1→v2 migration with conflict-free Home/Work/Parked+Favorite and full favorite route restoration, manual parked car picker, verified clear-history vs full-reset, Turkish-folded progressive search, forward-corridor along-route search, timezone-aware OSM opening hours, hardware compass & camera mode state machine, audio focus & background session continuity, single-flight SHA-256 verified updater, and transparent opt-in privacy controls."
+  "releaseNotesTr": "v3.3.1 Akıcı 60/120 Hz Navigasyon & Zoom Kararlılığı: Aktif sürüşte ara ara haritanın tüm rotaya uzaklaşıp (büyüyüp) geri dönmesine yol açan eski rota sınır komutu (cameraBounds) ve ani hız eşiği zoom sıçramaları tamamen giderildi; konum oku ve takip kamerası 60/120 fps ekran yenilemesine kilitli kesintisiz akıcı kayma motoruna geçirildi; pusula/GPS kaynaklı rota yeniden çizim yükü ve GPS↔Fused sağlayıcı titremesi ortadan kaldırıldı.",
+  "releaseNotesEn": "v3.3.1 Fluid 60/120 Hz Navigation & Zoom Stability: Fixed intermittent zoom-out jumps during active navigation caused by stale route preview camera bounds and discrete speed-threshold zoom steps; upgraded the location puck and follow camera to a VSync-locked 60/120fps continuous glide choreographer; eliminated main-thread route GeoJSON rebuilds on compass/GPS ticks and GPS↔Fused provider ping-pong jitter."
 }
